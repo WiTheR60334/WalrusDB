@@ -95,7 +95,7 @@ with `--resume-from <line>`, reporting and skipping oversize rows.
 include/walrus.h
 src/
   common/   io.c, failpoint.c                      (stage 0)
-  storage/  disk.c, page.h, crc32.c                (stage 1)
+  storage/  disk.c, page.h, crc32.c                (stage 1, done)
   buffer/   bufpool.c, replacer_lru.c              (stage 2)
   btree/    btree.c, node.c, btree_check.c         (stage 3)
   txn/      txn.c, lockmgr.c                       (stage 5)
@@ -133,7 +133,7 @@ A database is a folder with `walrus.db` (4 KB pages) and `walrus.wal`
 | Offset | Size | Field | Meaning |
 |---|---|---|---|
 | 0 | 4 | page_id | sanity check |
-| 4 | 1 | page_type | 1 leaf, 2 internal, 3 free |
+| 4 | 1 | page_type | 0 new (allocated, not yet formatted), 1 leaf, 2 internal, 3 free |
 | 5 | 1 | flags | reserved |
 | 6 | 2 | num_cells | entries on the page |
 | 8 | 8 | page_lsn | LSN of the last change; redo applies a record only if its LSN > page_lsn |
@@ -142,6 +142,34 @@ A database is a folder with `walrus.db` (4 KB pages) and `walrus.wal`
 | 24 | 2 | free_start | end of the slot array |
 | 26 | 2 | free_end | start of the cell area |
 | 28 | 4 | reserved | |
+
+### Disk manager (stage 1)
+
+`src/storage/disk.c` treats `walrus.db` as an array of pages and owns page 0.
+
+- **Checksums.** Every write stamps the page's own number into `page_id` and a
+  CRC32 (slicing-by-8) of the page, with the checksum field zeroed, into
+  `checksum`. Every read checks both, so a flipped bit, a torn write or a page
+  written to the wrong offset comes back as `WDB_DISK_CORRUPT`.
+- **Free list.** A freed page is rewritten as type 3 with `link` pointing at
+  the previous head, and becomes the new head. Allocation pops the head (most
+  recently freed first) and rewrites it as type 0; with an empty list it grows
+  the file by one page. Freeing page 0, a page past the end or a page that is
+  already free is refused.
+- **Header writes.** Header and free-list changes are kept in memory and
+  written by `wdb_disk_sync` / `wdb_disk_close`: data pages are synced first,
+  then the header is written and synced, so the header never refers to bytes
+  that could still be lost.
+- **Crash behaviour before the WAL.** A crash between those two syncs leaves the
+  previous header, which is valid. Pages allocated since then are leaked, not
+  lost. If the old header's free list now points at a reused page, open detects
+  the malformed list (wrong type, bad checksum, out of range or a cycle), drops
+  it and leaks its pages rather than ever handing out a page in use. From stage
+  5, header and free-list changes are logged and recovered instead.
+- **One opener.** `wdb_disk_open` takes an exclusive `flock`, so a second open
+  of the same file, from this process or another, gets `WDB_DISK_BUSY`.
+- **Concurrency.** Reads and writes of different pages run in parallel
+  (`pread`/`pwrite`); allocation, freeing and header updates take one mutex.
 
 Slotted pages: a 4-byte slot array (offset, length) grows forward in key order;
 cells grow backward. Leaf cell: `key_len(1) | val_len(2) | key | value`.
@@ -174,9 +202,9 @@ Each stage ends with a gate: its tests pass and it can be demoed.
 0. **Groundwork** (done). Repo, Makefile with `asan` and `tsan`, CI on every
    push, I/O helpers and failpoint macro, walrus-bench with SQLite and LevelDB
    adapters. *Gate:* baseline numbers in `bench/results/`.
-1. **Disk manager.** Allocate, free, read, write 4 KB pages; header; free list;
-   CRC32. Tests: 10,000 random pages round-trip; a flipped byte is caught;
-   freed pages are reused.
+1. **Disk manager** (done). Allocate, free, read, write 4 KB pages; header;
+   free list; CRC32. Tests: 10,000 random pages round-trip; a flipped byte is
+   caught; freed pages are reused.
 2. **Buffer pool.** Frames, page table, pin counts, dirty flags, LRU, per-frame
    latch, hit/miss counters. Tests: pinned pages never evicted; LRU order;
    dirty pages written before reuse; 8 threads under TSan.

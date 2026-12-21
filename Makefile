@@ -18,11 +18,12 @@ LDLIBS  := -pthread
 BUILD   ?= build
 
 # Engine sources. Each stage adds its layer here (storage, buffer, btree, txn, wal).
-ENGINE_SRC := src/common/io.c src/common/failpoint.c
+ENGINE_SRC := src/common/io.c src/common/failpoint.c \
+              src/storage/crc32.c src/storage/disk.c
 ENGINE_OBJ := $(ENGINE_SRC:%.c=$(BUILD)/%.o)
 LIB        := $(BUILD)/libwalrus.a
 
-UNIT_TESTS := test_io test_failpoint
+UNIT_TESTS := test_io test_failpoint test_disk
 UNIT_BINS  := $(UNIT_TESTS:%=$(BUILD)/tests/%)
 
 BENCH_SRC  := bench/walrus-bench.c bench/adapter_sqlite.c bench/adapter_leveldb.c
