@@ -1,0 +1,10 @@
+date:        2026-12-21T09:42:45+00:00
+kernel:      Linux 6.18.44-fc-v3140 x86_64
+cpu:         Intel(R) Xeon(R) Processor @ 2.10GHz
+cores:       4
+memory:      15.7 GiB
+data dir:    build/bench-data
+filesystem:  ext4 on /dev/vda
+engines:     sqlite 3.45.1, leveldb 1.23
+compiler:    cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+settings:    keys=100000 ops=10000 runs=3 threads=[1 4] cache_mb=16 value_size=100

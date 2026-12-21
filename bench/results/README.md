@@ -1,0 +1,30 @@
+# Benchmark results
+
+Each `bench/run_bench.sh` run writes two files here:
+
+- `<label>-<date>.csv`: one row per timed run plus a `median` row per
+  engine, workload and thread count.
+- `<label>-<date>.machine.txt`: CPU, kernel, filesystem, library versions
+  and the settings used.
+
+## CSV columns
+
+| Column | Meaning |
+|---|---|
+| `engine` | `sqlite` or `leveldb` (walrusdb joins at stage 4) |
+| `workload` | `readheavy` (95% get), `balanced` (50/50), `scan` (95% scans of 10 to 100 keys), `transfer` (two-key read-modify-write), `bulkload-sorted`, `bulkload-random` |
+| `run` | `1`..`N`, or `median` (the run with the median ops/s) |
+| `ops_per_sec`, `p50_us`, `p99_us` | throughput and latency; `latency_unit` says whether latency is per operation or per 10,000-row batch |
+| `check` | `total-conserved` when the sum of all transfer balances was unchanged after the run |
+
+## What is here now
+
+`baseline-cloud-vm-2026-12-21.*` is the Stage 0 gate run: it proves the
+harness works end to end on both engines. It was taken on a 4-core cloud VM
+whose virtual disk acknowledges fsync very quickly, so the durable-write
+numbers are far better than a real laptop SSD will give. Re-run on your own
+machine before quoting any number:
+
+```
+LABEL=laptop bench/run_bench.sh
+```

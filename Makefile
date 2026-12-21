@@ -1,0 +1,76 @@
+# walrusdb
+#
+#   make              build the engine library, tools and benchmark
+#   make test         build and run the unit tests
+#   make test-crash   crash/recovery tests (filled in from stage 5)
+#   make bench        quick benchmark smoke run (see bench/run_bench.sh for the full suite)
+#   make asan         unit tests under AddressSanitizer + UndefinedBehaviorSanitizer
+#   make tsan         unit tests under ThreadSanitizer
+#   make clean
+
+CC      ?= gcc
+CFLAGS  ?= -O2 -g
+# Always-on flags live in WFLAGS so that `make CFLAGS=...` (used by the
+# sanitizer targets) only replaces optimisation and instrumentation flags.
+WFLAGS  := -std=c11 -Wall -Wextra -Wpedantic -D_POSIX_C_SOURCE=200809L -Iinclude -Isrc
+LDLIBS  := -pthread
+
+BUILD   ?= build
+
+# Engine sources. Each stage adds its layer here (storage, buffer, btree, txn, wal).
+ENGINE_SRC := src/common/io.c src/common/failpoint.c
+ENGINE_OBJ := $(ENGINE_SRC:%.c=$(BUILD)/%.o)
+LIB        := $(BUILD)/libwalrus.a
+
+UNIT_TESTS := test_io test_failpoint
+UNIT_BINS  := $(UNIT_TESTS:%=$(BUILD)/tests/%)
+
+BENCH_SRC  := bench/walrus-bench.c bench/adapter_sqlite.c bench/adapter_leveldb.c
+BENCH_OBJ  := $(BENCH_SRC:%.c=$(BUILD)/%.o)
+BENCH_BIN  := $(BUILD)/walrus-bench
+BENCH_LIBS := -lsqlite3 -lleveldb
+
+.PHONY: all test test-crash bench asan tsan clean
+
+all: $(LIB) $(UNIT_BINS) $(BENCH_BIN)
+
+$(BUILD)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(WFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+$(LIB): $(ENGINE_OBJ)
+	@mkdir -p $(dir $@)
+	$(AR) rcs $@ $^
+
+$(BUILD)/tests/%: $(BUILD)/tests/unit/%.o $(LIB)
+	@mkdir -p $(dir $@)
+	$(CC) $(WFLAGS) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+
+$(BENCH_BIN): $(BENCH_OBJ)
+	$(CC) $(WFLAGS) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(BENCH_LIBS) $(LDLIBS)
+
+test: $(UNIT_BINS)
+	@set -e; for t in $(UNIT_BINS); do echo "== $$t"; $$t; done
+
+test-crash:
+	@echo "test-crash: no crash tests yet; they arrive with the WAL in stage 5"
+
+bench: $(BENCH_BIN)
+	$(BENCH_BIN) --keys 20000 --ops 1000 --runs 1
+
+# Sanitizer builds go to their own directories so they never mix with the
+# normal objects. The benchmark is left out: SQLite and LevelDB are not built
+# with the sanitizers.
+SAN_CFLAGS := -O1 -g -fno-omit-frame-pointer
+
+asan:
+	$(MAKE) BUILD=build/asan CFLAGS="$(SAN_CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all" \
+	    LDFLAGS="-fsanitize=address,undefined" test
+
+tsan:
+	$(MAKE) BUILD=build/tsan CFLAGS="$(SAN_CFLAGS) -fsanitize=thread" LDFLAGS="-fsanitize=thread" test
+
+clean:
+	rm -rf build
+
+-include $(shell find $(BUILD) -name '*.d' 2>/dev/null)

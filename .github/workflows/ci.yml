@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev libleveldb-dev clang
+      - name: Build (warnings are errors)
+        run: make CFLAGS="-O2 -g -Werror"
+      - name: Unit tests
+        run: make test
+      - name: AddressSanitizer + UBSan
+        run: make asan
+      - name: ThreadSanitizer
+        run: make tsan
+      - name: Crash tests
+        run: make test-crash
+      - name: Benchmark smoke run
+        run: make bench
