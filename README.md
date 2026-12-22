@@ -15,8 +15,8 @@ The low-level I/O, sync-failure and failpoint code grew out of my
 | 0 | Groundwork: build, CI, sanitizers, I/O helpers, failpoints, benchmark harness | done |
 | 1 | Disk manager: pages, file header, free list, CRC32 | done |
 | 2 | Buffer pool: pins, LRU eviction, page latches | done |
-| 3 | B+tree | next |
-| 4 | Public API, `walrus-shell`, `walrus-import` (first demo) | |
+| 3 | B+tree: slotted pages, splits, ordered scans, invariant checker | done |
+| 4 | Public API, `walrus-shell`, `walrus-import` (first demo) | next |
 | 5 | WAL, transactions, key locks | |
 | 6 | ARIES recovery and checkpoints | |
 | 7 | Group commit and tuning | |
@@ -79,6 +79,7 @@ include/        public API (walrus.h, from stage 4)
 src/common/     io.c (pread/pwrite/fsync helpers, stop on failed sync), failpoint.c
 src/storage/    disk.c (4 KB pages, header, free list), crc32.c, page.h (on-disk format)
 src/buffer/     bufpool.c (page cache), replacer_lru.c (eviction order)
+src/btree/      node.c (one slotted page), btree.c (the tree), btree_check.c (invariants)
 bench/          walrus-bench and its SQLite / LevelDB adapters, run_bench.sh, results/
 tests/unit/     unit tests
 docs/DESIGN.md  the plan, kept current

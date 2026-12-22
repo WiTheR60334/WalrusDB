@@ -83,8 +83,7 @@ static void test_create_and_reopen_header(void) {
     wdb_pgno p1 = 0, p2 = 0;
     CHECK(wdb_disk_alloc(d, &p1) == WDB_DISK_OK && p1 == 1);
     CHECK(wdb_disk_alloc(d, &p2) == WDB_DISK_OK && p2 == 2);
-    wdb_disk_set_root(d, p2);
-    wdb_disk_set_tree_height(d, 3);
+    wdb_disk_set_tree(d, p2, 3);
     wdb_disk_set_checkpoint_lsn(d, 0x0123456789ABCDEFull);
     CHECK(wdb_disk_close(d) == WDB_DISK_OK);
 
@@ -398,7 +397,7 @@ static void test_crash_before_header_write(void) {
     CHECK(wdb_disk_alloc(d, &p) == WDB_DISK_OK && p == 1);
     fill_page(page, 1);
     CHECK(wdb_disk_write(d, 1, page) == WDB_DISK_OK);
-    wdb_disk_set_root(d, 1);
+    wdb_disk_set_tree(d, 1, 1);
     CHECK(wdb_disk_close(d) == WDB_DISK_OK);
 
     fflush(NULL);
@@ -417,7 +416,7 @@ static void test_crash_before_header_write(void) {
             fill_page(pg, 100 + (uint64_t)i);
             if (wdb_disk_write(c, q, pg) != WDB_DISK_OK) _exit(1);
         }
-        wdb_disk_set_root(c, 3);
+        wdb_disk_set_tree(c, 3, 2);
         wdb_disk_sync(c); /* crashes at the failpoint */
         _exit(0);
     }

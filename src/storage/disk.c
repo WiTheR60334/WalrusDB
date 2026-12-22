@@ -358,9 +358,14 @@ int wdb_disk_sync(wdb_disk *d) {
     pthread_mutex_unlock(&d->mu)
 
 wdb_pgno wdb_disk_root(wdb_disk *d) { HDR_GET(wdb_pgno, root_page); }
-void wdb_disk_set_root(wdb_disk *d, wdb_pgno root) { HDR_SET(root_page, root); }
 uint32_t wdb_disk_tree_height(wdb_disk *d) { HDR_GET(uint32_t, tree_height); }
-void wdb_disk_set_tree_height(wdb_disk *d, uint32_t h) { HDR_SET(tree_height, h); }
+void wdb_disk_set_tree(wdb_disk *d, wdb_pgno root, uint32_t height) {
+    pthread_mutex_lock(&d->mu);
+    d->root_page = root;
+    d->tree_height = height;
+    d->header_dirty = 1;
+    pthread_mutex_unlock(&d->mu);
+}
 uint64_t wdb_disk_checkpoint_lsn(wdb_disk *d) { HDR_GET(uint64_t, checkpoint_lsn); }
 void wdb_disk_set_checkpoint_lsn(wdb_disk *d, uint64_t lsn) { HDR_SET(checkpoint_lsn, lsn); }
 

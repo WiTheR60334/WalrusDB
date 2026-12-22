@@ -368,6 +368,12 @@ void wdb_bp_get_stats(wdb_bufpool *bp, wdb_bp_stats *out) {
     pthread_mutex_unlock(&bp->mu);
 }
 
+wdb_pgno wdb_bp_root(wdb_bufpool *bp) { return wdb_disk_root(bp->disk); }
+uint32_t wdb_bp_tree_height(wdb_bufpool *bp) { return wdb_disk_tree_height(bp->disk); }
+void wdb_bp_set_tree(wdb_bufpool *bp, wdb_pgno root, uint32_t height) {
+    wdb_disk_set_tree(bp->disk, root, height);
+}
+
 /* ---------- pinned pages ---------- */
 
 unsigned char *wdb_page_data(wdb_page *pg) { return pg->data; }

@@ -79,9 +79,10 @@ int wdb_disk_sync(wdb_disk *d);
 /* Header fields owned by the layers above. Setters mark the header dirty;
  * the change is durable after the next wdb_disk_sync. */
 wdb_pgno wdb_disk_root(wdb_disk *d);
-void     wdb_disk_set_root(wdb_disk *d, wdb_pgno root);
 uint32_t wdb_disk_tree_height(wdb_disk *d);
-void     wdb_disk_set_tree_height(wdb_disk *d, uint32_t height);
+/* Root and height change together, so a sync never saves one without the
+ * other. */
+void     wdb_disk_set_tree(wdb_disk *d, wdb_pgno root, uint32_t height);
 uint64_t wdb_disk_checkpoint_lsn(wdb_disk *d);
 void     wdb_disk_set_checkpoint_lsn(wdb_disk *d, uint64_t lsn);
 

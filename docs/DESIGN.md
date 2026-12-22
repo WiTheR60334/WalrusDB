@@ -97,7 +97,7 @@ src/
   common/   io.c, failpoint.c                      (stage 0)
   storage/  disk.c, page.h, crc32.c                (stage 1, done)
   buffer/   bufpool.c, replacer_lru.c              (stage 2, done)
-  btree/    btree.c, node.c, btree_check.c         (stage 3)
+  btree/    btree.c, node.c, btree_check.c         (stage 3, done)
   txn/      txn.c, lockmgr.c                       (stage 5)
   wal/      log.c, logrec.h, recovery.c, checkpoint.c (stages 5-6)
   walrus.c  glues the layers behind walrus.h
@@ -203,6 +203,36 @@ Internal cell: `key_len(1) | child(4) | key`. A full page splits by moving the
 upper half to a new page and pushing its first key into the parent. Version 1
 does not merge half-empty pages.
 
+### B+tree (stage 3)
+
+`node.c` works on one 4 KB page with no I/O or locking; `btree.c` builds the
+tree from pages in the buffer pool; `btree_check.c` verifies it.
+
+- **Search.** Binary search over the slots, in byte order. A separator equals
+  the first key of the page to its right, so an equal key goes right.
+- **Splits.** A leaf split copies the right half's first key up to the parent;
+  an internal split moves its middle key up. The cut balances bytes, not entry
+  counts, because entries vary from 4 bytes to about 1 KB.
+- **Sorted loads.** When the new key is the largest in the tree, the left page
+  stays full and only the new entry moves right, so sorted input fills pages
+  instead of leaving them half empty.
+- **All or nothing.** A put first walks down, plans every split up to the root
+  and allocates the new pages; only then does it change anything. If a page
+  cannot be read or allocated, the tree is exactly as before. This needs up to
+  `2 * height + 1` free frames.
+- **Deletes** remove the slot; the bytes come back when an insert compacts the
+  page. Leaves are never merged, so one can be empty. Scans pass over it.
+- **Scans** copy one leaf at a time and hold no lock or pin between calls. They
+  follow sibling links, which stays correct while the tree changes because
+  leaves are never removed and a split only moves keys right. A scan is not a
+  snapshot.
+- **Locking.** One tree-wide read-write lock: reads in parallel, writes alone.
+  A writer also latches each page while changing it, one at a time, because a
+  flush may be copying it.
+- **`wdb_bt_check`** checks that every page is well formed, keys ascend and stay
+  in the range their parent gives, all leaves have equal depth, and sibling
+  links visit the leaves in order.
+
 ### Log record
 
 | Field | Size | Meaning |
@@ -234,7 +264,7 @@ Each stage ends with a gate: its tests pass and it can be demoed.
 2. **Buffer pool** (done). Frames, page table, pin counts, dirty flags, LRU, per-frame
    latch, hit/miss counters. Tests: pinned pages never evicted; LRU order;
    dirty pages written before reuse; 8 threads under TSan.
-3. **B+tree.** Slotted pages, search, insert with splits, delete without merge,
+3. **B+tree** (done). Slotted pages, search, insert with splits, delete without merge,
    ordered scans, `btree_check`. Tests: 1 million random ops against an
    in-memory reference, `btree_check` every 1,000 ops, varied key orders.
 4. **Public API and shell.** `walrus.h` single-op calls, walrus-shell,

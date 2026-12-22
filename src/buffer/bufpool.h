@@ -81,6 +81,11 @@ int wdb_bp_flush_all(wdb_bufpool *bp);
 
 void wdb_bp_get_stats(wdb_bufpool *bp, wdb_bp_stats *out);
 
+/* The B+tree's root page and height, kept in the data file header. */
+wdb_pgno wdb_bp_root(wdb_bufpool *bp);
+uint32_t wdb_bp_tree_height(wdb_bufpool *bp);
+void     wdb_bp_set_tree(wdb_bufpool *bp, wdb_pgno root, uint32_t height);
+
 /* ---- pinned pages ---- */
 unsigned char *wdb_page_data(wdb_page *pg);
 wdb_pgno       wdb_page_no(const wdb_page *pg);
