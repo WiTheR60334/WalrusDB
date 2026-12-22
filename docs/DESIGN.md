@@ -47,47 +47,42 @@ The transaction layer appends a log record for every page change, and the
 buffer pool may only write a page to `walrus.db` after the log covering that
 page is on disk (the WAL rule).
 
-## Public API (stage 4 onward)
+## Public API
+
+[`include/walrus.h`](../include/walrus.h) is the reference. Stage 4 has open,
+close, sync, get, put, delete, scan, statistics and the tree check. Still to
+come:
 
 ```c
-typedef struct wdb wdb;
-typedef struct wdb_txn wdb_txn;
-typedef struct wdb_iter wdb_iter;
-
-typedef struct {
-    size_t cache_pages;       /* buffer pool size, in 4 KB pages */
-    int group_commit;         /* 1 = share log syncs across commits */
-    size_t checkpoint_mb;     /* take a checkpoint every N MB of log */
-    unsigned lock_timeout_ms; /* give up waiting for a key lock after this */
-} wdb_options;
-
-int  wdb_open(const char *dir, const wdb_options *opt, wdb **out); /* runs recovery first */
-void wdb_close(wdb *db);
-
+/* stage 5 */
 int  wdb_begin(wdb *db, wdb_txn **out);
 int  wdb_commit(wdb_txn *t);  /* returns only when durable */
 void wdb_abort(wdb_txn *t);
-
-int wdb_get(wdb_txn *t, const void *key, size_t klen, void *val, size_t cap, size_t *vlen);
-int wdb_get_for_update(wdb_txn *t, const void *key, size_t klen, void *val, size_t cap, size_t *vlen);
-int wdb_put(wdb_txn *t, const void *key, size_t klen, const void *val, size_t vlen);
-int wdb_delete(wdb_txn *t, const void *key, size_t klen);
-
-int  wdb_scan(wdb_txn *t, const void *lo, size_t lolen, const void *hi, size_t hilen, wdb_iter **out);
-int  wdb_iter_next(wdb_iter *it, const void **key, size_t *klen, const void **val, size_t *vlen);
-void wdb_iter_close(wdb_iter *it);
-
-int wdb_stats(wdb *db, wdb_stats *out);
+int  wdb_get_for_update(wdb *db, wdb_txn *t, const void *key, size_t klen,
+                        void *val, size_t cap, size_t *vlen);
+/* new wdb_options: lock_timeout_ms (5), checkpoint_mb (6), group_commit (7) */
 ```
 
 Keys up to 64 bytes, values up to 1 KB in version 1, kept in byte order. A NULL
-transaction runs one operation in its own transaction. Errors: `WDB_NOTFOUND`,
-`WDB_TOO_LARGE`, `WDB_LOCK_TIMEOUT` (abort and retry), `WDB_IO` (the engine
-stopped; reopen to recover). `wdb_get_for_update` takes an exclusive lock
+transaction runs one operation in its own transaction. `WDB_LOCK_TIMEOUT` (abort
+and retry) arrives with key locks. `wdb_get_for_update` takes an exclusive lock
 immediately so read-then-write transactions do not deadlock on lock upgrades.
 
+Three things differ from the first outline:
+
+- Every call takes the database as well as the transaction. With only a
+  transaction argument, a NULL one would not say which database to use.
+- The statistics call is `wdb_get_stats`, because C does not allow a function
+  and a type to both be called `wdb_stats`.
+- `wdb_close` returns an error code, because a failed save must not go unseen.
+
+The tools and the benchmark adapter include only `walrus.h`; the build does not
+give them a path to the engine's own headers.
+
 `walrus-import` bulk-loads a two-column `key,value` CSV in batches of 10,000,
-with `--resume-from <line>`, reporting and skipping oversize rows.
+with `--resume-from <line>`, reporting and skipping rows it cannot load. At the
+end it checks the tree and that the number of keys grew by the number of new
+rows.
 
 ## Layout
 
@@ -267,7 +262,7 @@ Each stage ends with a gate: its tests pass and it can be demoed.
 3. **B+tree** (done). Slotted pages, search, insert with splits, delete without merge,
    ordered scans, `btree_check`. Tests: 1 million random ops against an
    in-memory reference, `btree_check` every 1,000 ops, varied key orders.
-4. **Public API and shell.** `walrus.h` single-op calls, walrus-shell,
+4. **Public API and shell** (done). `walrus.h` single-op calls, walrus-shell,
    walrus-import, walrusdb adapter in walrus-bench. *Gate:* first demo.
 5. **WAL, transactions, key locks.** LSNs, WAL rule in the buffer pool,
    begin/commit/abort, shared/exclusive key locks with timeout. Tests: abort

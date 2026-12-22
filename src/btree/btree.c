@@ -59,6 +59,13 @@ void wdb_bt_close(wdb_btree *t) {
     free(t);
 }
 
+int wdb_bt_sync(wdb_btree *t) {
+    pthread_rwlock_rdlock(&t->lock);
+    int rc = wdb_bp_flush_all(t->bp);
+    pthread_rwlock_unlock(&t->lock);
+    return rc;
+}
+
 /* ---------- finding pages (call with the tree lock held) ---------- */
 
 static int check_key(const void *key, size_t klen) {

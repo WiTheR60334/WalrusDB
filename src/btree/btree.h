@@ -4,7 +4,7 @@
  * kept in byte order.
  *
  * Thread-safe through one tree-wide read-write lock: gets and scan steps run in
- * parallel, a put or delete runs alone. wdb_bp_flush_all may run alongside.
+ * parallel, a put or delete runs alone.
  *
  * A put or delete either happens completely or returns an error with the tree
  * unchanged. (Surviving a crash in the middle of one is the WAL's job, from
@@ -18,6 +18,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "../buffer/bufpool.h"
 #include "node.h"
@@ -34,6 +35,10 @@ typedef struct wdb_cursor wdb_cursor;
 int  wdb_bt_open(wdb_bufpool *bp, wdb_btree **out);
 /* Free the handle. The pool still holds the pages: flush or destroy it after. */
 void wdb_bt_close(wdb_btree *t);
+
+/* Write every changed page and sync the data file. Holds off puts and deletes
+ * meanwhile, so what is saved is never half of a split. */
+int wdb_bt_sync(wdb_btree *t);
 
 /* Copy up to cap bytes of key's value into val (which may be NULL if cap is 0)
  * and set *vlen, if not NULL, to the value's full length. */
@@ -63,6 +68,7 @@ void wdb_cursor_close(wdb_cursor *c);
 
 typedef struct {
     uint32_t height;
+    wdb_pgno root;
     uint64_t keys, leaves, internals;
     uint64_t leaf_bytes_used; /* slots and cells; WDB_PAGE_SIZE - header is full */
     wdb_pgno bad_page;        /* set when the check fails */
@@ -75,5 +81,8 @@ typedef struct {
  * WDB_BT_OK, WDB_DISK_CORRUPT with report->problem set, or a read error. Also
  * fills in the counts, for statistics. */
 int wdb_bt_check(wdb_btree *t, wdb_bt_report *report);
+
+/* Print one page in readable form, for debugging. */
+int wdb_bt_dump_page(wdb_btree *t, wdb_pgno pgno, FILE *out);
 
 #endif

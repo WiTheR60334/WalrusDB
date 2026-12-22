@@ -2,7 +2,7 @@
  * engines and reports throughput and latency.
  *
  *   walrus-bench [options]
- *     --engine sqlite|leveldb|all          (default all)
+ *     --engine sqlite|leveldb|walrusdb|all  (default all)
  *     --workload readheavy|balanced|scan|transfer|bulkload|all   (default all)
  *     --keys N         keys preloaded before a run          (default 100000)
  *     --ops N          timed operations per run, all threads (default 10000)
@@ -17,7 +17,8 @@
  *     --version        print the SQLite and LevelDB library versions
  *
  * Keys are 16 bytes ("user" + 12 digits) so they sort in numeric order.
- * Every write is durable when it returns: see each adapter's setup line.
+ * Every write is durable when it returns, except for an engine marked "not
+ * durable yet": see each adapter's setup line.
  */
 #define _POSIX_C_SOURCE 200809L
 #include "adapter.h"
@@ -45,7 +46,8 @@ static const char *workload_names[W_COUNT] = {
     "readheavy", "balanced", "scan", "transfer", "bulkload"
 };
 
-static const bench_engine *engines[] = { &bench_engine_sqlite, &bench_engine_leveldb };
+static const bench_engine *engines[] = { &bench_engine_sqlite, &bench_engine_leveldb,
+                                         &bench_engine_walrus };
 #define ENGINE_COUNT (sizeof(engines) / sizeof(engines[0]))
 
 typedef struct {
@@ -316,15 +318,16 @@ static void csv_header_if_new(FILE *f) {
     if (ftell(f) == 0)
         fprintf(f, "date,engine,workload,run,keys,ops,threads,value_size,cache_mb,"
                    "ops_per_sec,p50_us,p99_us,seconds,errors,latency_unit,check,"
-                   "kernel,machine\n");
+                   "kernel,machine,durable\n");
 }
 
-static void emit(const options *o, FILE *csv, const char *engine, const char *wname,
+static void emit(const options *o, FILE *csv, const bench_engine *engine, const char *wname,
                  const char *run, uint64_t keys, const run_result *r, const char *check) {
     printf("  %-8s %-15s run %-6s %10.0f ops/s  p50 %9.1f us  p99 %9.1f us  errors %" PRIu64
-           "%s%s\n",
-           engine, wname, run, r->ops_per_sec, r->p50_us, r->p99_us, r->errors,
-           check && *check ? "  check " : "", check ? check : "");
+           "%s%s%s\n",
+           engine->name, wname, run, r->ops_per_sec, r->p50_us, r->p99_us, r->errors,
+           check && *check ? "  check " : "", check ? check : "",
+           engine->durable ? "" : "  (not durable yet)");
     if (!csv) return;
     struct utsname u;
     uname(&u);
@@ -333,10 +336,10 @@ static void emit(const options *o, FILE *csv, const char *engine, const char *wn
     strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", localtime(&now));
     fprintf(csv,
             "%s,%s,%s,%s,%" PRIu64 ",%" PRIu64 ",%d,%zu,%zu,%.1f,%.1f,%.1f,%.3f,%" PRIu64
-            ",%s,%s,%s,%s\n",
-            date, engine, wname, run, keys, r->ops, o->threads, o->value_size, o->cache_mb,
+            ",%s,%s,%s,%s,%s\n",
+            date, engine->name, wname, run, keys, r->ops, o->threads, o->value_size, o->cache_mb,
             r->ops_per_sec, r->p50_us, r->p99_us, r->seconds, r->errors, r->note,
-            check ? check : "", u.release, u.machine);
+            check ? check : "", u.release, u.machine, engine->durable ? "yes" : "no");
     fflush(csv);
 }
 
@@ -345,7 +348,7 @@ static int cmp_result(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-static void emit_median(const options *o, FILE *csv, const char *engine, const char *wname,
+static void emit_median(const options *o, FILE *csv, const bench_engine *engine, const char *wname,
                         uint64_t keys, run_result *rs, int n, const char *check) {
     qsort(rs, (size_t)n, sizeof(*rs), cmp_result);
     emit(o, csv, engine, wname, "median", keys, &rs[n / 2], check);
@@ -392,9 +395,9 @@ static int bench_mixed(const options *o, FILE *csv, const bench_engine *e, workl
         }
         char runname[16];
         snprintf(runname, sizeof(runname), "%d", r + 1);
-        emit(o, csv, e->name, workload_names[w], runname, keys, &rs[r], check);
+        emit(o, csv, e, workload_names[w], runname, keys, &rs[r], check);
     }
-    if (rc == 0) emit_median(o, csv, e->name, workload_names[w], keys, rs, o->runs, check);
+    if (rc == 0) emit_median(o, csv, e, workload_names[w], keys, rs, o->runs, check);
     free(rs);
 out_conn:
     e->thread_close(conn);
@@ -437,7 +440,7 @@ static int bench_bulkload(const options *o, FILE *csv, const bench_engine *e) {
             x->note = "per-batch latency (10000 rows)";
             char runname[16];
             snprintf(runname, sizeof(runname), "%d", r + 1);
-            emit(o, csv, e->name, phase_names[phase], runname, o->keys, x, "");
+            emit(o, csv, e, phase_names[phase], runname, o->keys, x, "");
         }
         e->thread_close(conn);
         e->close(db);
@@ -445,7 +448,7 @@ static int bench_bulkload(const options *o, FILE *csv, const bench_engine *e) {
     }
     if (rc == 0)
         for (int p = 0; p < 2; p++)
-            emit_median(o, csv, e->name, phase_names[p], o->keys, rs[p], o->runs, "");
+            emit_median(o, csv, e, phase_names[p], o->keys, rs[p], o->runs, "");
     free(rs[0]); free(rs[1]); free(lat);
     return rc;
 }
@@ -454,7 +457,7 @@ static int bench_bulkload(const options *o, FILE *csv, const bench_engine *e) {
 
 static void usage(const char *argv0) {
     fprintf(stderr,
-            "usage: %s [--engine sqlite|leveldb|all] "
+            "usage: %s [--engine sqlite|leveldb|walrusdb|all] "
             "[--workload readheavy|balanced|scan|transfer|bulkload|all]\n"
             "       [--keys N] [--ops N] [--threads N] [--value-size N] [--accounts N]\n"
             "       [--cache-mb N] [--runs N] [--dir PATH] [--csv FILE] [--seed N]\n",

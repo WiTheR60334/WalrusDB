@@ -75,6 +75,7 @@ int wdb_bt_check(wdb_btree *t, wdb_bt_report *report) {
     walk w = { .t = t, .r = report };
     pthread_rwlock_rdlock(&t->lock);
     report->height = t->height;
+    report->root = t->root;
     int rc = check_subtree(&w, t->root, 1, NULL, 0, NULL, 0);
     if (rc == WDB_BT_OK && w.next_leaf != WDB_PGNO_NONE)
         rc = bad(&w, w.next_leaf, "last leaf has a sibling link");

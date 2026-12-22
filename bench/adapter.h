@@ -2,9 +2,8 @@
  *
  * Every engine is driven through this table so the workloads are identical.
  * Each adapter is configured for the same promise: when put, put_batch or
- * transfer returns 0, the change is durable on disk.
- *
- * Stage 4 adds adapter_walrus.c, which will only use include/walrus.h.
+ * transfer returns 0, the change is durable on disk. The exception is an
+ * adapter with durable = 0, whose results are labelled as such.
  */
 #ifndef WALRUS_BENCH_ADAPTER_H
 #define WALRUS_BENCH_ADAPTER_H
@@ -23,6 +22,7 @@ typedef struct {
 typedef struct bench_engine {
     const char *name;
     const char *setup; /* one line describing the durability settings */
+    int durable;       /* 1 = keeps the promise above */
 
     /* Create a fresh database in dir (the directory exists and is empty). */
     int (*open)(const char *dir, const bench_config *cfg, void **db);
@@ -51,5 +51,6 @@ typedef struct bench_engine {
 
 extern const bench_engine bench_engine_sqlite;
 extern const bench_engine bench_engine_leveldb;
+extern const bench_engine bench_engine_walrus;
 
 #endif

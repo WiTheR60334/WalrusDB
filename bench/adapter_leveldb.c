@@ -8,12 +8,11 @@
 #include "adapter.h"
 
 #include <leveldb/c.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define LOCK_STRIPES 1024
+#include "keylocks.h"
 
 typedef struct {
     leveldb_t *db;
@@ -21,7 +20,7 @@ typedef struct {
     leveldb_cache_t *cache;
     leveldb_writeoptions_t *wsync;
     leveldb_readoptions_t *ropts;
-    pthread_mutex_t stripes[LOCK_STRIPES];
+    keylocks locks;
 } ldb_db;
 
 static int report(const char *what, char *err) {
@@ -43,7 +42,7 @@ static int ldb_open(const char *dir, const bench_config *cfg, void **out) {
     d->wsync = leveldb_writeoptions_create();
     leveldb_writeoptions_set_sync(d->wsync, 1);
     d->ropts = leveldb_readoptions_create();
-    for (int i = 0; i < LOCK_STRIPES; i++) pthread_mutex_init(&d->stripes[i], NULL);
+    keylocks_init(&d->locks);
     char *err = NULL;
     d->db = leveldb_open(d->opts, path, &err);
     if (report("open", err)) {
@@ -65,7 +64,7 @@ static void ldb_close(void *db) {
     leveldb_writeoptions_destroy(d->wsync);
     leveldb_options_destroy(d->opts);
     leveldb_cache_destroy(d->cache);
-    for (int i = 0; i < LOCK_STRIPES; i++) pthread_mutex_destroy(&d->stripes[i]);
+    keylocks_destroy(&d->locks);
     free(d);
 }
 
@@ -129,20 +128,10 @@ static int ldb_scan(void *conn, const void *lo, size_t lolen, int limit, int *fo
     return report("scan", err);
 }
 
-static unsigned stripe_of(const void *key, size_t klen) {
-    uint32_t h = 2166136261u; /* FNV-1a */
-    const unsigned char *p = key;
-    for (size_t i = 0; i < klen; i++) h = (h ^ p[i]) * 16777619u;
-    return h % LOCK_STRIPES;
-}
-
 static int ldb_transfer(void *conn, const void *a, const void *b, size_t klen, int64_t amount,
                         int *applied) {
     ldb_db *d = conn;
-    unsigned sa = stripe_of(a, klen), sb = stripe_of(b, klen);
-    unsigned first = sa < sb ? sa : sb, second = sa < sb ? sb : sa;
-    pthread_mutex_lock(&d->stripes[first]);
-    if (second != first) pthread_mutex_lock(&d->stripes[second]);
+    keylocks_lock2(&d->locks, a, b, klen);
 
     int rc = BENCH_ERR;
     int64_t ba = 0, bb = 0;
@@ -162,14 +151,14 @@ static int ldb_transfer(void *conn, const void *a, const void *b, size_t klen, i
         }
     }
 
-    if (second != first) pthread_mutex_unlock(&d->stripes[second]);
-    pthread_mutex_unlock(&d->stripes[first]);
+    keylocks_unlock2(&d->locks, a, b, klen);
     return rc;
 }
 
 const bench_engine bench_engine_leveldb = {
     .name = "leveldb",
     .setup = "WriteOptions.sync=true, WriteBatch for multi-key writes, striped app locks for transfers",
+    .durable = 1,
     .open = ldb_open,
     .close = ldb_close,
     .thread_open = ldb_thread_open,

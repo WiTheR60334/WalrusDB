@@ -208,6 +208,7 @@ fail:
 const bench_engine bench_engine_sqlite = {
     .name = "sqlite",
     .setup = "WAL journal, synchronous=FULL, WITHOUT ROWID (key BLOB PRIMARY KEY, value BLOB)",
+    .durable = 1,
     .open = sq_open,
     .close = sq_close,
     .thread_open = sq_thread_open,
