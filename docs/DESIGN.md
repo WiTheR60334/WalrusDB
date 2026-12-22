@@ -96,7 +96,7 @@ include/walrus.h
 src/
   common/   io.c, failpoint.c                      (stage 0)
   storage/  disk.c, page.h, crc32.c                (stage 1, done)
-  buffer/   bufpool.c, replacer_lru.c              (stage 2)
+  buffer/   bufpool.c, replacer_lru.c              (stage 2, done)
   btree/    btree.c, node.c, btree_check.c         (stage 3)
   txn/      txn.c, lockmgr.c                       (stage 5)
   wal/      log.c, logrec.h, recovery.c, checkpoint.c (stages 5-6)
@@ -171,6 +171,32 @@ A database is a folder with `walrus.db` (4 KB pages) and `walrus.wal`
 - **Concurrency.** Reads and writes of different pages run in parallel
   (`pread`/`pwrite`); allocation, freeing and header updates take one mutex.
 
+### Buffer pool (stage 2)
+
+`src/buffer/bufpool.c` keeps a fixed number of 4 KB frames in memory. Callers
+fetch (pin) a page, latch it, use its bytes, release the latch and unpin it,
+saying whether they changed it.
+
+- **Pins.** A page with a pin count above 0 is never evicted. If every frame is
+  pinned, a fetch returns `WDB_BP_FULL` instead of waiting.
+- **LRU.** A frame joins the replacer when its last pin is dropped, and the
+  victim is the frame unpinned longest ago. The replacer has its own small
+  interface so CLOCK can be tried in stage 7.
+- **Latches.** Each frame has a read-write latch for the page's bytes. One pool
+  mutex guards everything else: page table, pin counts, dirty flags, LRU list.
+- **Misses do not block hits.** Disk reads and eviction writes run outside the
+  pool mutex. Meanwhile both the outgoing and the incoming page number map to
+  the frame, which is marked busy, so a thread wanting either page waits rather
+  than reading a stale copy from disk.
+- **Dirty pages.** A dirty page is written before its frame is reused. If that
+  write fails, the page stays in memory, still dirty, and the fetch that needed
+  the frame gets the error.
+- **WAL rule.** `wdb_bp_set_wal_hook` installs a function called with a page's
+  `page_lsn` before every data-page write; if it fails, the write does not
+  happen. Stage 5 plugs the log manager in here.
+- **Flush.** `wdb_bp_flush_all` writes each dirty page from a copy taken under
+  its shared latch, then syncs the file. Other threads can keep working.
+
 Slotted pages: a 4-byte slot array (offset, length) grows forward in key order;
 cells grow backward. Leaf cell: `key_len(1) | val_len(2) | key | value`.
 Internal cell: `key_len(1) | child(4) | key`. A full page splits by moving the
@@ -205,7 +231,7 @@ Each stage ends with a gate: its tests pass and it can be demoed.
 1. **Disk manager** (done). Allocate, free, read, write 4 KB pages; header;
    free list; CRC32. Tests: 10,000 random pages round-trip; a flipped byte is
    caught; freed pages are reused.
-2. **Buffer pool.** Frames, page table, pin counts, dirty flags, LRU, per-frame
+2. **Buffer pool** (done). Frames, page table, pin counts, dirty flags, LRU, per-frame
    latch, hit/miss counters. Tests: pinned pages never evicted; LRU order;
    dirty pages written before reuse; 8 threads under TSan.
 3. **B+tree.** Slotted pages, search, insert with splits, delete without merge,

@@ -1,0 +1,436 @@
+#define _POSIX_C_SOURCE 200809L
+#include "../../src/buffer/bufpool.h"
+#include "../../src/buffer/replacer_lru.h"
+#include "../../src/common/io.h"
+#include "check.h"
+
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <string.h>
+#include <unistd.h>
+
+static char tmpdir[] = "/tmp/walrus-test-bufpool-XXXXXX";
+static char path[256];
+
+/* A page's body is one 64-bit value repeated, so a half-written page shows. */
+static void set_body(unsigned char *data, uint64_t v) {
+    data[WDB_PG_TYPE] = WDB_PAGE_LEAF;
+    for (unsigned off = WDB_PG_HEADER_SIZE; off < WDB_PAGE_SIZE; off += 8)
+        wdb_put64(data, off, v);
+}
+
+static int body_is(const unsigned char *data, uint64_t v) {
+    for (unsigned off = WDB_PG_HEADER_SIZE; off < WDB_PAGE_SIZE; off += 8)
+        if (wdb_get64(data, off) != v) return 0;
+    return 1;
+}
+
+/* A new data file whose pages 1..npages hold their own page number. */
+static wdb_disk *make_disk(const char *name, int npages) {
+    snprintf(path, sizeof(path), "%s/%s", tmpdir, name);
+    wdb_disk *d = NULL;
+    CHECK(wdb_disk_open(path, WDB_DISK_CREATE, &d) == WDB_DISK_OK);
+    int ok = 1;
+    for (int i = 1; i <= npages; i++) {
+        unsigned char page[WDB_PAGE_SIZE] = { 0 };
+        wdb_pgno p = 0;
+        ok &= wdb_disk_alloc(d, &p) == WDB_DISK_OK && p == (wdb_pgno)i;
+        set_body(page, p);
+        ok &= wdb_disk_write(d, p, page) == WDB_DISK_OK;
+    }
+    CHECK(ok);
+    return d;
+}
+
+static wdb_bufpool *make_pool(wdb_disk *d, size_t frames) {
+    wdb_bufpool *bp = NULL;
+    CHECK(wdb_bp_create(d, frames, &bp) == WDB_BP_OK);
+    return bp;
+}
+
+static wdb_bp_stats stats(wdb_bufpool *bp) {
+    wdb_bp_stats s;
+    wdb_bp_get_stats(bp, &s);
+    return s;
+}
+
+/* Fetch and unpin; returns 1 if it was a hit, 0 if a miss, -1 on error. */
+static int touch(wdb_bufpool *bp, wdb_pgno p) {
+    uint64_t hits = stats(bp).hits;
+    wdb_page *pg;
+    if (wdb_bp_fetch(bp, p, &pg) != WDB_BP_OK) return -1;
+    if (wdb_bp_unpin(bp, pg, 0) != WDB_BP_OK) return -1;
+    return stats(bp).hits > hits;
+}
+
+/* Fetch a page, overwrite its body and unpin it dirty. */
+static int modify(wdb_bufpool *bp, wdb_pgno p, uint64_t v) {
+    wdb_page *pg;
+    int rc = wdb_bp_fetch(bp, p, &pg);
+    if (rc != WDB_BP_OK) return rc;
+    wdb_page_wlock(pg);
+    set_body(wdb_page_data(pg), v);
+    wdb_put64(wdb_page_data(pg), WDB_PG_LSN, v);
+    wdb_page_wunlock(pg);
+    return wdb_bp_unpin(bp, pg, 1);
+}
+
+static int on_disk(wdb_disk *d, wdb_pgno p, uint64_t v) {
+    unsigned char page[WDB_PAGE_SIZE];
+    return wdb_disk_read(d, p, page) == WDB_DISK_OK && body_is(page, v);
+}
+
+/* ---------- tests ---------- */
+
+static void test_lru_replacer(void) {
+    wdb_lru r;
+    CHECK(wdb_lru_init(&r, 5) == 0);
+    CHECK(wdb_lru_victim(&r) == WDB_LRU_NONE);
+    for (uint32_t f = 0; f < 5; f++) wdb_lru_add(&r, f);
+    wdb_lru_add(&r, 0);    /* already present: keeps its place */
+    wdb_lru_remove(&r, 2); /* middle */
+    wdb_lru_remove(&r, 4); /* newest */
+    wdb_lru_remove(&r, 4); /* absent: no-op */
+    CHECK(wdb_lru_size(&r) == 3);
+    CHECK(wdb_lru_victim(&r) == 0);
+    wdb_lru_add(&r, 0); /* now the newest */
+    CHECK(wdb_lru_victim(&r) == 1);
+    CHECK(wdb_lru_victim(&r) == 3);
+    CHECK(wdb_lru_victim(&r) == 0);
+    CHECK(wdb_lru_victim(&r) == WDB_LRU_NONE && wdb_lru_size(&r) == 0);
+    wdb_lru_destroy(&r);
+}
+
+static void test_hits_and_misses(void) {
+    wdb_disk *d = make_disk("hits.db", 3);
+    wdb_bufpool *bp = make_pool(d, 4);
+    wdb_page *a, *b;
+    CHECK(wdb_bp_fetch(bp, 1, &a) == WDB_BP_OK);
+    CHECK(wdb_page_no(a) == 1 && body_is(wdb_page_data(a), 1));
+    CHECK(wdb_bp_fetch(bp, 1, &b) == WDB_BP_OK && a == b); /* same frame, two pins */
+    CHECK(touch(bp, 2) == 0 && touch(bp, 2) == 1);
+    wdb_bp_stats s = stats(bp);
+    CHECK(s.hits == 2 && s.misses == 2 && s.evictions == 0);
+    CHECK(s.frames == 4 && s.resident == 2 && s.pinned == 1 && s.dirty == 0);
+
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_BUSY); /* still pinned, still usable */
+    CHECK(wdb_bp_unpin(bp, a, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, b, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, b, 0) == WDB_DISK_INVAL); /* one unpin too many */
+    CHECK(wdb_bp_fetch(bp, 0, &a) == WDB_DISK_RANGE);
+    CHECK(wdb_bp_fetch(bp, 99, &a) == WDB_DISK_RANGE && a == NULL);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+static void test_pinned_page_is_never_evicted(void) {
+    wdb_disk *d = make_disk("pinned.db", 50);
+    wdb_bufpool *bp = make_pool(d, 4);
+    wdb_page *pin[4], *extra;
+    for (wdb_pgno p = 1; p <= 3; p++) CHECK(wdb_bp_fetch(bp, p, &pin[p - 1]) == WDB_BP_OK);
+
+    /* Push 47 other pages through the one frame that is left. */
+    int ok = 1;
+    for (wdb_pgno p = 4; p <= 50; p++) ok &= touch(bp, p) == 0;
+    CHECK(ok);
+    for (wdb_pgno p = 1; p <= 3; p++) {
+        CHECK(wdb_page_no(pin[p - 1]) == p && body_is(wdb_page_data(pin[p - 1]), p));
+        CHECK(touch(bp, p) == 1);
+    }
+
+    /* With every frame pinned there is no room, and nothing is evicted. */
+    CHECK(wdb_bp_fetch(bp, 50, &pin[3]) == WDB_BP_OK);
+    CHECK(wdb_bp_fetch(bp, 10, &extra) == WDB_BP_FULL && extra == NULL);
+    uint32_t pages = wdb_disk_page_count(d);
+    CHECK(wdb_bp_new(bp, &extra) == WDB_BP_FULL);
+    wdb_disk_stats ds;
+    wdb_disk_get_stats(d, &ds);
+    CHECK(ds.page_count == pages + 1 && ds.free_pages == 1); /* handed back, not leaked */
+
+    CHECK(wdb_bp_unpin(bp, pin[1], 0) == WDB_BP_OK);
+    CHECK(wdb_bp_fetch(bp, 10, &extra) == WDB_BP_OK && extra == pin[1]);
+    CHECK(wdb_bp_unpin(bp, extra, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, pin[0], 0) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, pin[2], 0) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, pin[3], 0) == WDB_BP_OK);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+static void test_eviction_follows_lru_order(void) {
+    wdb_disk *d = make_disk("lru.db", 8);
+    wdb_bufpool *bp = make_pool(d, 4);
+    for (wdb_pgno p = 1; p <= 4; p++) CHECK(touch(bp, p) == 0);
+    CHECK(touch(bp, 1) == 1); /* oldest to newest: 2 3 4 1 */
+    CHECK(touch(bp, 3) == 1); /* 2 4 1 3 */
+    CHECK(touch(bp, 5) == 0); /* evicts 2: 4 1 3 5 */
+    CHECK(touch(bp, 6) == 0); /* evicts 4: 1 3 5 6 */
+    CHECK(touch(bp, 1) == 1); /* 3 5 6 1 */
+    CHECK(touch(bp, 7) == 0); /* evicts 3: 5 6 1 7 */
+    CHECK(touch(bp, 5) == 1 && touch(bp, 6) == 1 && touch(bp, 1) == 1 && touch(bp, 7) == 1);
+    CHECK(stats(bp).evictions == 3);
+    CHECK(touch(bp, 2) == 0); /* 2 was indeed evicted; takes 5's frame */
+    CHECK(touch(bp, 5) == 0);
+
+    /* What counts is when a page was unpinned, not when it was fetched. */
+    wdb_page *a, *b;
+    CHECK(wdb_bp_fetch(bp, 3, &a) == WDB_BP_OK);
+    CHECK(wdb_bp_fetch(bp, 4, &b) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, b, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_unpin(bp, a, 0) == WDB_BP_OK); /* 2 5 4 3 */
+    CHECK(touch(bp, 6) == 0 && touch(bp, 7) == 0 && touch(bp, 8) == 0);
+    CHECK(touch(bp, 3) == 1);
+    CHECK(touch(bp, 4) == 0);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+static void test_dirty_page_is_written_before_reuse(void) {
+    wdb_disk *d = make_disk("dirty.db", 3);
+    wdb_bufpool *bp = make_pool(d, 1);
+    CHECK(modify(bp, 1, 111) == WDB_BP_OK);
+    CHECK(touch(bp, 1) == 1); /* a later clean unpin must not lose the dirty flag */
+    CHECK(stats(bp).dirty == 1);
+    CHECK(on_disk(d, 1, 1)); /* not written yet */
+    CHECK(touch(bp, 2) == 0); /* reuses the only frame */
+    CHECK(on_disk(d, 1, 111));
+    CHECK(stats(bp).writebacks == 1);
+
+    wdb_page *pg;
+    CHECK(wdb_bp_fetch(bp, 1, &pg) == WDB_BP_OK && body_is(wdb_page_data(pg), 111));
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+    CHECK(stats(bp).evictions == 2 && stats(bp).writebacks == 1); /* clean: no write */
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+static void test_flush_and_reopen(void) {
+    wdb_disk *d = make_disk("flush.db", 5);
+    wdb_bufpool *bp = make_pool(d, 8);
+    wdb_page *pg;
+    CHECK(wdb_bp_new(bp, &pg) == WDB_BP_OK && wdb_page_no(pg) == 6);
+    CHECK(wdb_page_type(wdb_page_data(pg)) == WDB_PAGE_NEW && body_is(wdb_page_data(pg), 0));
+    set_body(wdb_page_data(pg), 666);
+    CHECK(modify(bp, 2, 222) == WDB_BP_OK);
+    CHECK(wdb_bp_flush_all(bp) == WDB_BP_OK); /* includes page 6, still pinned */
+    CHECK(on_disk(d, 2, 222) && on_disk(d, 6, 666));
+    CHECK(stats(bp).dirty == 0 && stats(bp).writebacks == 2);
+    CHECK(wdb_bp_flush_all(bp) == WDB_BP_OK && stats(bp).writebacks == 2);
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+    CHECK(modify(bp, 3, 333) == WDB_BP_OK);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK); /* flushes page 3 */
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+
+    CHECK(wdb_disk_open(path, 0, &d) == WDB_DISK_OK);
+    CHECK(on_disk(d, 1, 1) && on_disk(d, 2, 222) && on_disk(d, 3, 333) && on_disk(d, 6, 666));
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+static void test_free_page(void) {
+    wdb_disk *d = make_disk("freepage.db", 3);
+    wdb_bufpool *bp = make_pool(d, 4);
+    wdb_page *pg;
+    CHECK(modify(bp, 2, 222) == WDB_BP_OK);
+    CHECK(wdb_bp_fetch(bp, 2, &pg) == WDB_BP_OK);
+    CHECK(wdb_bp_free_page(bp, 2) == WDB_BP_BUSY);
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_free_page(bp, 2) == WDB_BP_OK);
+    CHECK(wdb_bp_free_page(bp, 2) == WDB_DISK_INVAL); /* double free */
+    CHECK(stats(bp).resident == 0 && stats(bp).writebacks == 0);
+    CHECK(touch(bp, 2) == 0); /* caches the free page */
+    CHECK(wdb_bp_new(bp, &pg) == WDB_BP_OK && wdb_page_no(pg) == 2);
+    CHECK(wdb_page_type(wdb_page_data(pg)) == WDB_PAGE_NEW && body_is(wdb_page_data(pg), 0));
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+/* A page that fails its checksum is reported and does not use up a frame. */
+static void test_failed_read_releases_the_frame(void) {
+    wdb_disk *d = make_disk("badread.db", 3);
+    unsigned char junk = 0xAB;
+    int fd = open(path, O_RDWR);
+    CHECK(fd >= 0 && wdb_pwrite_full(fd, &junk, 1, 2 * WDB_PAGE_SIZE + 500) == WDB_IO_OK);
+    close(fd);
+    wdb_bufpool *bp = make_pool(d, 1);
+    wdb_page *pg;
+    for (int i = 0; i < 3; i++) CHECK(wdb_bp_fetch(bp, 2, &pg) == WDB_DISK_CORRUPT);
+    CHECK(stats(bp).resident == 0 && stats(bp).pinned == 0);
+    CHECK(modify(bp, 1, 111) == WDB_BP_OK);
+    CHECK(wdb_bp_fetch(bp, 2, &pg) == WDB_DISK_CORRUPT); /* page 1 written out first */
+    CHECK(on_disk(d, 1, 111));
+    CHECK(touch(bp, 3) == 0);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+struct hook_state { uint64_t lsn; int calls, result, written_too_early; wdb_disk *d; };
+
+static int wal_hook(void *ctx, uint64_t lsn) {
+    struct hook_state *h = ctx;
+    h->calls++;
+    h->lsn = lsn;
+    h->written_too_early |= !on_disk(h->d, 1, 1);
+    return h->result;
+}
+
+/* The log hook runs before the write, and if it fails the page is kept. */
+static void test_wal_hook(void) {
+    wdb_disk *d = make_disk("wal.db", 3);
+    wdb_bufpool *bp = make_pool(d, 1);
+    struct hook_state h = { .d = d, .result = -77 };
+    wdb_bp_set_wal_hook(bp, wal_hook, &h);
+    CHECK(modify(bp, 1, 111) == WDB_BP_OK);
+    CHECK(h.calls == 0);
+    wdb_page *pg;
+    CHECK(wdb_bp_fetch(bp, 2, &pg) == -77);
+    CHECK(wdb_bp_flush_all(bp) == -77);
+    CHECK(h.calls == 2 && h.lsn == 111);
+    CHECK(on_disk(d, 1, 1));   /* nothing was written */
+    CHECK(touch(bp, 1) == 1 && stats(bp).dirty == 1); /* and nothing was lost */
+    h.result = 0;
+    CHECK(touch(bp, 2) == 0);
+    CHECK(h.calls == 3 && !h.written_too_early && on_disk(d, 1, 111));
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+struct racer { wdb_bufpool *bp; int calls; };
+
+static int modify_during_write(void *ctx, uint64_t lsn) {
+    struct racer *r = ctx;
+    (void)lsn;
+    return r->calls++ == 0 ? modify(r->bp, 1, 222) : 0;
+}
+
+/* A change made while a flush is writing the same page is not marked clean by
+ * that flush. The log hook runs at exactly that moment. */
+static void test_change_during_flush_stays_dirty(void) {
+    wdb_disk *d = make_disk("race.db", 2);
+    wdb_bufpool *bp = make_pool(d, 2);
+    struct racer r = { .bp = bp };
+    wdb_bp_set_wal_hook(bp, modify_during_write, &r);
+    CHECK(modify(bp, 1, 111) == WDB_BP_OK);
+    CHECK(wdb_bp_flush_all(bp) == WDB_BP_OK);
+    CHECK(on_disk(d, 1, 111) && stats(bp).dirty == 1);
+    CHECK(wdb_bp_flush_all(bp) == WDB_BP_OK);
+    CHECK(on_disk(d, 1, 222) && stats(bp).dirty == 0);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+/* ---------- threads ---------- */
+
+#define THREADS 8
+#define OPS 4000
+#define PAGES 64
+#define FRAMES 12 /* far fewer than PAGES, so evictions are constant */
+
+struct worker { wdb_bufpool *bp; uint64_t rng; uint64_t adds; int errors; };
+static atomic_int stop_flusher;
+
+static uint64_t next_random(uint64_t *s) {
+    *s ^= *s << 13;
+    *s ^= *s >> 7;
+    *s ^= *s << 17;
+    return *s;
+}
+
+/* Random pages: half the time check the page is whole, half the time add 1. */
+static void *worker_main(void *arg) {
+    struct worker *w = arg;
+    for (int i = 0; i < OPS; i++) {
+        uint64_t r = next_random(&w->rng);
+        wdb_pgno p = (wdb_pgno)(1 + (r >> 8) % PAGES);
+        wdb_page *pg;
+        if (wdb_bp_fetch(w->bp, p, &pg) != WDB_BP_OK) { w->errors++; continue; }
+        if (wdb_page_no(pg) != p) w->errors++;
+        int write = r & 1;
+        if (write) wdb_page_wlock(pg);
+        else wdb_page_rlock(pg);
+        unsigned char *data = wdb_page_data(pg);
+        uint64_t v = wdb_get64(data, WDB_PG_HEADER_SIZE);
+        if (!body_is(data, v)) w->errors++;
+        if (write) {
+            set_body(data, v + 1);
+            w->adds++;
+            wdb_page_wunlock(pg);
+        } else {
+            wdb_page_runlock(pg);
+        }
+        if (wdb_bp_unpin(w->bp, pg, write) != WDB_BP_OK) w->errors++;
+    }
+    return NULL;
+}
+
+static void *flusher_main(void *arg) {
+    struct worker *w = arg;
+    while (!atomic_load(&stop_flusher))
+        if (wdb_bp_flush_all(w->bp) != WDB_BP_OK) w->errors++;
+    return NULL;
+}
+
+/* 8 threads on random pages with a flush running alongside: no torn page and
+ * no lost update, in memory or on disk. */
+static void test_concurrent_random_pages(void) {
+    wdb_disk *d = make_disk("threads.db", PAGES);
+    wdb_bufpool *bp = make_pool(d, FRAMES);
+    pthread_t th[THREADS], flusher;
+    struct worker w[THREADS], fw = { .bp = bp };
+    atomic_store(&stop_flusher, 0);
+    CHECK(pthread_create(&flusher, NULL, flusher_main, &fw) == 0);
+    for (int i = 0; i < THREADS; i++) {
+        w[i] = (struct worker){ .bp = bp, .rng = 0x9e3779b97f4a7c15ull * (uint64_t)(i + 1) };
+        CHECK(pthread_create(&th[i], NULL, worker_main, &w[i]) == 0);
+    }
+    uint64_t want = PAGES * (PAGES + 1) / 2; /* the pages start as 1..PAGES */
+    for (int i = 0; i < THREADS; i++) {
+        pthread_join(th[i], NULL);
+        CHECK(w[i].errors == 0);
+        want += w[i].adds;
+    }
+    atomic_store(&stop_flusher, 1);
+    pthread_join(flusher, NULL);
+    CHECK(fw.errors == 0);
+
+    wdb_bp_stats s = stats(bp);
+    CHECK(s.hits + s.misses == THREADS * OPS);
+    CHECK(s.pinned == 0 && s.resident == FRAMES);
+    CHECK(s.evictions == s.misses - FRAMES);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+
+    CHECK(wdb_disk_open(path, 0, &d) == WDB_DISK_OK);
+    uint64_t total = 0;
+    for (wdb_pgno p = 1; p <= PAGES; p++) {
+        unsigned char page[WDB_PAGE_SIZE];
+        CHECK(wdb_disk_read(d, p, page) == WDB_DISK_OK);
+        total += wdb_get64(page, WDB_PG_HEADER_SIZE);
+    }
+    CHECK(total == want);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+int main(void) {
+    if (!mkdtemp(tmpdir)) {
+        perror("mkdtemp");
+        return EXIT_FAILURE;
+    }
+    RUN(test_lru_replacer);
+    RUN(test_hits_and_misses);
+    RUN(test_pinned_page_is_never_evicted);
+    RUN(test_eviction_follows_lru_order);
+    RUN(test_dirty_page_is_written_before_reuse);
+    RUN(test_flush_and_reopen);
+    RUN(test_free_page);
+    RUN(test_failed_read_releases_the_frame);
+    RUN(test_wal_hook);
+    RUN(test_change_during_flush_stays_dirty);
+    RUN(test_concurrent_random_pages);
+
+    char cmd[300];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", tmpdir);
+    if (system(cmd) != 0) fprintf(stderr, "warning: could not remove %s\n", tmpdir);
+    return CHECK_SUMMARY("test_bufpool");
+}

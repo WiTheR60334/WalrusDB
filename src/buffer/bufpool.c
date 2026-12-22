@@ -1,0 +1,379 @@
+#include "bufpool.h"
+
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "replacer_lru.h"
+
+/* One frame. Everything except data and latch is guarded by the pool mutex.
+ *
+ * io = 1 means one thread is moving pages through this frame outside the pool
+ * mutex: writing the old dirty page out, then reading the new one in. While it
+ * is set, both page numbers map to this frame, so a thread that wants either
+ * page waits instead of reading a stale copy from disk. */
+struct wdb_page {
+    wdb_pgno pgno; /* WDB_PGNO_NONE if the frame is empty */
+    uint32_t pins;
+    int dirty;
+    int io;
+    unsigned char *data;
+    pthread_rwlock_t latch;
+};
+
+/* Page table node. A frame needs at most two (see io above). */
+typedef struct {
+    wdb_pgno pgno;
+    uint32_t frame;
+    uint32_t next;
+} map_node;
+
+#define NIL UINT32_MAX
+
+struct wdb_bufpool {
+    wdb_disk *disk;
+    size_t nframes;
+    wdb_page *frames;
+    unsigned char *memory; /* nframes * WDB_PAGE_SIZE, page aligned */
+
+    pthread_mutex_t flush_mu; /* one flush at a time; taken before mu */
+    pthread_mutex_t mu;
+    pthread_cond_t io_done; /* some frame's io went back to 0 */
+
+    /* page table: chained hash map, page number -> frame */
+    uint32_t *buckets;
+    uint32_t bucket_mask;
+    map_node *nodes;
+    uint32_t free_node;
+
+    uint32_t *free_frames; /* stack of empty frames */
+    size_t nfree;
+    wdb_lru lru; /* frames with a page and no pins */
+
+    wdb_wal_hook hook;
+    void *hook_ctx;
+
+    uint64_t hits, misses, evictions, writebacks;
+};
+
+/* ---------- page table (call with mu held) ---------- */
+
+static uint32_t bucket_of(const wdb_bufpool *bp, wdb_pgno pgno) {
+    uint32_t h = pgno * 2654435761u;
+    return (h ^ (h >> 16)) & bp->bucket_mask;
+}
+
+static uint32_t map_find(const wdb_bufpool *bp, wdb_pgno pgno) {
+    for (uint32_t n = bp->buckets[bucket_of(bp, pgno)]; n != NIL; n = bp->nodes[n].next)
+        if (bp->nodes[n].pgno == pgno) return bp->nodes[n].frame;
+    return NIL;
+}
+
+static void map_insert(wdb_bufpool *bp, wdb_pgno pgno, uint32_t frame) {
+    uint32_t n = bp->free_node, b = bucket_of(bp, pgno);
+    bp->free_node = bp->nodes[n].next;
+    bp->nodes[n] = (map_node){ .pgno = pgno, .frame = frame, .next = bp->buckets[b] };
+    bp->buckets[b] = n;
+}
+
+static void map_remove(wdb_bufpool *bp, wdb_pgno pgno) {
+    for (uint32_t *link = &bp->buckets[bucket_of(bp, pgno)]; *link != NIL;
+         link = &bp->nodes[*link].next) {
+        uint32_t n = *link;
+        if (bp->nodes[n].pgno != pgno) continue;
+        *link = bp->nodes[n].next;
+        bp->nodes[n].next = bp->free_node;
+        bp->free_node = n;
+        return;
+    }
+}
+
+/* ---------- create / destroy ---------- */
+
+static void free_pool(wdb_bufpool *bp, size_t latches) {
+    for (size_t i = 0; i < latches; i++) pthread_rwlock_destroy(&bp->frames[i].latch);
+    wdb_lru_destroy(&bp->lru);
+    free(bp->free_frames);
+    free(bp->nodes);
+    free(bp->buckets);
+    free(bp->memory);
+    free(bp->frames);
+    pthread_cond_destroy(&bp->io_done);
+    pthread_mutex_destroy(&bp->mu);
+    pthread_mutex_destroy(&bp->flush_mu);
+    free(bp);
+}
+
+int wdb_bp_create(wdb_disk *disk, size_t nframes, wdb_bufpool **out) {
+    *out = NULL;
+    if (!disk || nframes == 0 || nframes > (1u << 30)) return WDB_DISK_INVAL;
+    wdb_bufpool *bp = calloc(1, sizeof(*bp));
+    if (!bp) return WDB_BP_NOMEM;
+    bp->disk = disk;
+    bp->nframes = nframes;
+    pthread_mutex_init(&bp->flush_mu, NULL);
+    pthread_mutex_init(&bp->mu, NULL);
+    pthread_cond_init(&bp->io_done, NULL);
+
+    size_t nbuckets = 16;
+    while (nbuckets < 2 * nframes) nbuckets *= 2;
+    bp->bucket_mask = (uint32_t)(nbuckets - 1);
+    bp->frames = calloc(nframes, sizeof(*bp->frames));
+    bp->memory = aligned_alloc(WDB_PAGE_SIZE, nframes * WDB_PAGE_SIZE);
+    bp->buckets = malloc(nbuckets * sizeof(*bp->buckets));
+    bp->nodes = malloc(2 * nframes * sizeof(*bp->nodes));
+    bp->free_frames = malloc(nframes * sizeof(*bp->free_frames));
+    if (!bp->frames || !bp->memory || !bp->buckets || !bp->nodes || !bp->free_frames ||
+        wdb_lru_init(&bp->lru, nframes) != 0) {
+        free_pool(bp, 0);
+        return WDB_BP_NOMEM;
+    }
+
+    for (size_t i = 0; i < nbuckets; i++) bp->buckets[i] = NIL;
+    for (size_t i = 0; i < 2 * nframes; i++)
+        bp->nodes[i].next = i + 1 < 2 * nframes ? (uint32_t)(i + 1) : NIL;
+    bp->free_node = 0;
+    for (size_t i = 0; i < nframes; i++) {
+        bp->frames[i].data = bp->memory + i * WDB_PAGE_SIZE;
+        pthread_rwlock_init(&bp->frames[i].latch, NULL);
+        bp->free_frames[i] = (uint32_t)(nframes - 1 - i); /* frame 0 is used first */
+    }
+    bp->nfree = nframes;
+    *out = bp;
+    return WDB_BP_OK;
+}
+
+void wdb_bp_set_wal_hook(wdb_bufpool *bp, wdb_wal_hook hook, void *ctx) {
+    pthread_mutex_lock(&bp->mu);
+    bp->hook = hook;
+    bp->hook_ctx = ctx;
+    pthread_mutex_unlock(&bp->mu);
+}
+
+int wdb_bp_destroy(wdb_bufpool *bp) {
+    if (!bp) return WDB_BP_OK;
+    pthread_mutex_lock(&bp->mu);
+    int busy = 0;
+    for (size_t i = 0; i < bp->nframes; i++) busy |= bp->frames[i].pins > 0;
+    pthread_mutex_unlock(&bp->mu);
+    if (busy) return WDB_BP_BUSY;
+    int rc = wdb_bp_flush_all(bp);
+    free_pool(bp, bp->nframes);
+    return rc;
+}
+
+/* ---------- moving pages in and out ---------- */
+
+/* Write one page image to the data file, log first (the WAL rule). */
+static int write_page(wdb_bufpool *bp, wdb_pgno pgno, unsigned char *image) {
+    if (bp->hook) {
+        int rc = bp->hook(bp->hook_ctx, wdb_get64(image, WDB_PG_LSN));
+        if (rc != 0) return rc;
+    }
+    return wdb_disk_write(bp->disk, pgno, image);
+}
+
+static void release_frame(wdb_bufpool *bp, uint32_t f) {
+    wdb_page *pg = &bp->frames[f];
+    pg->pgno = WDB_PGNO_NONE;
+    pg->pins = 0;
+    pg->dirty = 0;
+    bp->free_frames[bp->nfree++] = f;
+}
+
+/* Bring page pgno, which is not in the page table, into a frame and pin it.
+ * Reads it from disk, or zeroes it if fresh. Called with mu held; drops it
+ * during I/O and returns with it held. */
+static int load_page(wdb_bufpool *bp, wdb_pgno pgno, int fresh, wdb_page **out) {
+    uint32_t f = bp->nfree > 0 ? bp->free_frames[--bp->nfree] : wdb_lru_victim(&bp->lru);
+    if (f == WDB_LRU_NONE) return WDB_BP_FULL;
+
+    wdb_page *pg = &bp->frames[f];
+    wdb_pgno old = pg->pgno;
+    int old_dirty = pg->dirty;
+    if (old != WDB_PGNO_NONE && !old_dirty) {
+        map_remove(bp, old);
+        bp->evictions++;
+    }
+    pg->pgno = pgno;
+    pg->pins = 1;
+    pg->dirty = 0;
+    pg->io = 1;
+    map_insert(bp, pgno, f);
+    pthread_mutex_unlock(&bp->mu);
+
+    /* No latch needed: the old page has no pins, and nobody can pin the new
+     * one until io is cleared. */
+    int rc = WDB_BP_OK, evict_failed = 0;
+    if (old_dirty) {
+        rc = write_page(bp, old, pg->data);
+        evict_failed = rc != WDB_BP_OK;
+    }
+    if (rc == WDB_BP_OK) {
+        if (fresh) {
+            memset(pg->data, 0, WDB_PAGE_SIZE);
+            wdb_put32(pg->data, WDB_PG_ID, pgno);
+        } else {
+            rc = wdb_disk_read(bp->disk, pgno, pg->data);
+        }
+    }
+
+    pthread_mutex_lock(&bp->mu);
+    pg->io = 0;
+    if (evict_failed) {
+        /* The only copy of the old page is still in the frame: keep it. */
+        map_remove(bp, pgno);
+        pg->pgno = old;
+        pg->pins = 0;
+        pg->dirty = 1;
+        wdb_lru_add(&bp->lru, f);
+    } else {
+        if (old_dirty) {
+            map_remove(bp, old);
+            bp->evictions++;
+            bp->writebacks++;
+        }
+        if (rc != WDB_BP_OK) {
+            map_remove(bp, pgno);
+            release_frame(bp, f);
+        } else {
+            pg->dirty = fresh;
+            *out = pg;
+        }
+    }
+    pthread_cond_broadcast(&bp->io_done);
+    return rc;
+}
+
+int wdb_bp_fetch(wdb_bufpool *bp, wdb_pgno pgno, wdb_page **out) {
+    *out = NULL;
+    if (pgno == WDB_PGNO_NONE) return WDB_DISK_RANGE;
+    int rc = WDB_BP_OK;
+    pthread_mutex_lock(&bp->mu);
+    uint32_t f;
+    while ((f = map_find(bp, pgno)) != NIL && bp->frames[f].io)
+        pthread_cond_wait(&bp->io_done, &bp->mu); /* then look again: it may be gone */
+    if (f != NIL) {
+        wdb_page *pg = &bp->frames[f];
+        if (pg->pins++ == 0) wdb_lru_remove(&bp->lru, f);
+        bp->hits++;
+        *out = pg;
+    } else {
+        bp->misses++;
+        rc = load_page(bp, pgno, 0, out);
+    }
+    pthread_mutex_unlock(&bp->mu);
+    return rc;
+}
+
+/* Forget any cached copy of pgno without writing it. Call with mu held. */
+static int drop_page(wdb_bufpool *bp, wdb_pgno pgno) {
+    uint32_t f;
+    while ((f = map_find(bp, pgno)) != NIL && bp->frames[f].io)
+        pthread_cond_wait(&bp->io_done, &bp->mu);
+    if (f == NIL) return WDB_BP_OK;
+    if (bp->frames[f].pins > 0) return WDB_BP_BUSY;
+    wdb_lru_remove(&bp->lru, f);
+    map_remove(bp, pgno);
+    release_frame(bp, f);
+    return WDB_BP_OK;
+}
+
+int wdb_bp_new(wdb_bufpool *bp, wdb_page **out) {
+    *out = NULL;
+    wdb_pgno pgno;
+    int rc = wdb_disk_alloc(bp->disk, &pgno);
+    if (rc != WDB_DISK_OK) return rc;
+    pthread_mutex_lock(&bp->mu);
+    /* A reused page may still be cached as it was when it was free. */
+    rc = drop_page(bp, pgno);
+    if (rc == WDB_BP_OK) rc = load_page(bp, pgno, 1, out);
+    pthread_mutex_unlock(&bp->mu);
+    if (rc != WDB_BP_OK) (void)wdb_disk_free(bp->disk, pgno); /* give it back */
+    return rc;
+}
+
+int wdb_bp_unpin(wdb_bufpool *bp, wdb_page *pg, int dirty) {
+    int rc = WDB_BP_OK;
+    pthread_mutex_lock(&bp->mu);
+    if (pg->pins == 0) {
+        rc = WDB_DISK_INVAL;
+    } else {
+        if (dirty) pg->dirty = 1;
+        if (--pg->pins == 0) wdb_lru_add(&bp->lru, (uint32_t)(pg - bp->frames));
+    }
+    pthread_mutex_unlock(&bp->mu);
+    return rc;
+}
+
+int wdb_bp_free_page(wdb_bufpool *bp, wdb_pgno pgno) {
+    pthread_mutex_lock(&bp->mu);
+    int rc = drop_page(bp, pgno);
+    pthread_mutex_unlock(&bp->mu);
+    return rc == WDB_BP_OK ? wdb_disk_free(bp->disk, pgno) : rc;
+}
+
+int wdb_bp_flush_all(wdb_bufpool *bp) {
+    int result = WDB_BP_OK;
+    /* Without this, a second flush could find a page marked clean while the
+     * first is still writing it, and sync too early. */
+    pthread_mutex_lock(&bp->flush_mu);
+    pthread_mutex_lock(&bp->mu);
+    for (uint32_t f = 0; f < bp->nframes; f++) {
+        wdb_page *pg = &bp->frames[f];
+        while (pg->io) pthread_cond_wait(&bp->io_done, &bp->mu);
+        if (!pg->dirty) continue;
+
+        /* Clear dirty before copying: a change made after the copy sets it
+         * again at unpin. The pin keeps the page in its frame, so no one
+         * else writes it to disk meanwhile. */
+        if (pg->pins++ == 0) wdb_lru_remove(&bp->lru, f);
+        pg->dirty = 0;
+        pthread_mutex_unlock(&bp->mu);
+
+        unsigned char image[WDB_PAGE_SIZE]; /* the disk manager stamps its input */
+        pthread_rwlock_rdlock(&pg->latch);
+        memcpy(image, pg->data, WDB_PAGE_SIZE);
+        pthread_rwlock_unlock(&pg->latch);
+        int rc = write_page(bp, pg->pgno, image);
+
+        pthread_mutex_lock(&bp->mu);
+        if (rc == WDB_BP_OK) {
+            bp->writebacks++;
+        } else {
+            pg->dirty = 1;
+            if (result == WDB_BP_OK) result = rc;
+        }
+        if (--pg->pins == 0) wdb_lru_add(&bp->lru, f);
+    }
+    pthread_mutex_unlock(&bp->mu);
+    int rc = wdb_disk_sync(bp->disk);
+    pthread_mutex_unlock(&bp->flush_mu);
+    return result != WDB_BP_OK ? result : rc;
+}
+
+void wdb_bp_get_stats(wdb_bufpool *bp, wdb_bp_stats *out) {
+    memset(out, 0, sizeof(*out));
+    pthread_mutex_lock(&bp->mu);
+    out->hits = bp->hits;
+    out->misses = bp->misses;
+    out->evictions = bp->evictions;
+    out->writebacks = bp->writebacks;
+    out->frames = bp->nframes;
+    for (size_t i = 0; i < bp->nframes; i++) {
+        out->resident += bp->frames[i].pgno != WDB_PGNO_NONE;
+        out->pinned += bp->frames[i].pins > 0;
+        out->dirty += bp->frames[i].dirty != 0;
+    }
+    pthread_mutex_unlock(&bp->mu);
+}
+
+/* ---------- pinned pages ---------- */
+
+unsigned char *wdb_page_data(wdb_page *pg) { return pg->data; }
+wdb_pgno wdb_page_no(const wdb_page *pg) { return pg->pgno; }
+
+void wdb_page_rlock(wdb_page *pg) { pthread_rwlock_rdlock(&pg->latch); }
+void wdb_page_runlock(wdb_page *pg) { pthread_rwlock_unlock(&pg->latch); }
+void wdb_page_wlock(wdb_page *pg) { pthread_rwlock_wrlock(&pg->latch); }
+void wdb_page_wunlock(wdb_page *pg) { pthread_rwlock_unlock(&pg->latch); }
