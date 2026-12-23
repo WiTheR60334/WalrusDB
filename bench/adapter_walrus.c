@@ -21,18 +21,31 @@ static int check(const char *what, int rc) {
     return BENCH_ERR;
 }
 
-static int wal_open(const char *dir, const bench_config *cfg, void **out) {
+static int open_with(const char *dir, wdb_options opt, void **out) {
     wal_db *d = calloc(1, sizeof(*d));
     if (!d) return BENCH_ERR;
     char path[4096];
     snprintf(path, sizeof(path), "%s/bench.walrus", dir);
-    wdb_options opt = { .cache_pages = cfg->cache_mb * 256 };
     if (check("open", wdb_open(path, &opt, &d->db))) {
         free(d);
         return BENCH_ERR;
     }
     *out = d;
     return BENCH_OK;
+}
+
+static int wal_open(const char *dir, const bench_config *cfg, void **out) {
+    return open_with(dir, (wdb_options){ .cache_pages = cfg->cache_mb * 256 }, out);
+}
+
+static int nogroup_open(const char *dir, const bench_config *cfg, void **out) {
+    return open_with(dir, (wdb_options){ .cache_pages = cfg->cache_mb * 256, .group_commit = -1 },
+                     out);
+}
+
+static int lru_open(const char *dir, const bench_config *cfg, void **out) {
+    return open_with(dir, (wdb_options){ .cache_pages = cfg->cache_mb * 256,
+                                         .cache_policy = WDB_CACHE_LRU }, out);
 }
 
 static void wal_close(void *db) {
@@ -125,17 +138,24 @@ static int wal_transfer(void *conn, const void *a, const void *b, size_t klen, i
     return check("transfer", rc);
 }
 
-const bench_engine bench_engine_walrus = {
-    .name = "walrusdb",
-    .setup = "fdatasync of the write-ahead log on every commit, transactions with key locks",
-    .durable = 1,
-    .open = wal_open,
-    .close = wal_close,
-    .thread_open = wal_thread_open,
-    .thread_close = wal_thread_close,
-    .get = wal_get,
-    .put = wal_put,
-    .put_batch = wal_put_batch,
-    .scan = wal_scan,
-    .transfer = wal_transfer,
-};
+static void wal_counters(void *db, uint64_t *commits, uint64_t *syncs) {
+    wdb_stats s;
+    (void)wdb_get_stats(((wal_db *)db)->db, &s);
+    *commits = s.commits;
+    *syncs = s.log_syncs;
+}
+
+#define SETUP "fdatasync of the write-ahead log on every commit, transactions with key locks"
+#define ENGINE(name_, setup_, open_)                                                             \
+    {                                                                                            \
+        .name = name_, .setup = setup_, .durable = 1, .open = open_, .close = wal_close,         \
+        .thread_open = wal_thread_open, .thread_close = wal_thread_close, .get = wal_get,        \
+        .put = wal_put, .put_batch = wal_put_batch, .scan = wal_scan, .transfer = wal_transfer,  \
+        .counters = wal_counters,                                                                \
+    }
+
+const bench_engine bench_engine_walrus = ENGINE("walrusdb", SETUP, wal_open);
+const bench_engine bench_engine_walrus_nogroup =
+    ENGINE("walrusdb-nogroup", SETUP ", group commit off", nogroup_open);
+const bench_engine bench_engine_walrus_lru =
+    ENGINE("walrusdb-lru", SETUP ", LRU instead of CLOCK", lru_open);

@@ -59,6 +59,25 @@ static void flip_byte_on_disk(const char *path, off_t off) {
 
 /* ---------- tests ---------- */
 
+/* Long inputs may take a faster way. It has to agree with the definition for any
+ * length, alignment and starting value. */
+static void test_crc32_long_inputs(void) {
+    static unsigned char data[WDB_PAGE_SIZE + 16];
+    uint32_t x = 1;
+    for (size_t i = 0; i < sizeof(data); i++) data[i] = (unsigned char)((x = x * 1103515245 + 12345) >> 16);
+    int ok = 1;
+    for (size_t len = 0; len <= WDB_PAGE_SIZE; len += len < 300 ? 1 : 331) {
+        size_t start = len % 16;
+        uint32_t seed = len % 2 ? 0 : x + (uint32_t)len, want = ~seed;
+        for (size_t i = start; i < start + len; i++) {
+            want ^= data[i];
+            for (int bit = 0; bit < 8; bit++) want = (want >> 1) ^ (want & 1 ? 0xEDB88320u : 0);
+        }
+        ok &= wdb_crc32_update(seed, data + start, len) == ~want;
+    }
+    CHECK(ok);
+}
+
 static void test_crc32_known_vectors(void) {
     CHECK(wdb_crc32("123456789", 9) == 0xCBF43926u);
     CHECK(wdb_crc32("", 0) == 0);
@@ -490,6 +509,7 @@ int main(void) {
         return EXIT_FAILURE;
     }
     RUN(test_crc32_known_vectors);
+    RUN(test_crc32_long_inputs);
     RUN(test_create_and_reopen_header);
     RUN(test_rejects_foreign_files);
     RUN(test_10000_random_pages);

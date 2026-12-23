@@ -1,9 +1,9 @@
 # walrusdb
 
 A crash-safe, transactional key-value storage engine written from scratch in C:
-a B+tree on 4 KB slotted pages, an LRU buffer pool, key-level locking and a
-write-ahead log with ARIES-style recovery. The name is a pun on WAL, the
-write-ahead log at its heart.
+a B+tree on 4 KB slotted pages, a buffer pool, key-level locking, and a
+write-ahead log with group commit and ARIES-style recovery. The name is a pun on
+WAL, the write-ahead log at its heart.
 
 The low-level I/O, sync-failure and failpoint code grew out of my
 [online banking management system](https://github.com/WiTheR60334/online-banking-management-system).
@@ -19,8 +19,8 @@ The low-level I/O, sync-failure and failpoint code grew out of my
 | 4 | Public API, `walrus-shell`, `walrus-import` (first demo) | done |
 | 5 | Write-ahead log, transactions, key locks | done |
 | 6 | ARIES recovery, checkpoints, `kill -9` test | done |
-| 7 | Group commit and tuning | next |
-| 8 | Benchmarks and write-up | |
+| 7 | Group commit, CLOCK eviction, tuning | done |
+| 8 | Benchmarks and write-up | next |
 
 The full plan, with formats and gates for every stage, is in
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -119,6 +119,26 @@ else wdb_abort(t);                    /* WDB_LOCK_TIMEOUT: abort and try again *
 wdb_close(db);
 ```
 
+## Group commit
+
+A commit waits for the disk. Threads that commit at the same time share that wait:
+one of them syncs the log for all. In the balanced workload (half reads, half
+writes, each write on disk when it returns), on a 4-core cloud VM with a fast disk:
+
+| Threads | Group commit off | On | Commits per sync |
+|---|---|---|---|
+| 1 | 33,914 ops/s, p99 0.2 ms | 30,061 ops/s, p99 0.2 ms | 1.0 |
+| 4 | 32,041 ops/s, p99 1.4 ms | 41,923 ops/s, p99 0.4 ms | 3.8 |
+| 16 | 32,114 ops/s, p99 5.9 ms | 64,168 ops/s, p99 1.0 ms | 10.1 |
+
+With one thread both do the same; the difference there is noise. The slower the
+disk, the more it helps. It is on by default. To see it on your own disk:
+
+```sh
+build/walrus-bench --engine walrusdb-nogroup --workload balanced --threads 16 --dir .
+build/walrus-bench --engine walrusdb --workload balanced --threads 16 --dir .
+```
+
 ## Crash test
 
 `build/walrus-crash --runs 1000` repeats this on one database:
@@ -141,6 +161,7 @@ set to the same promise: a write is on disk when the call returns.
 | SQLite | WAL journal, `synchronous=FULL`, one `WITHOUT ROWID` table `(key BLOB PRIMARY KEY, value BLOB)`, one connection per thread |
 | LevelDB | `WriteOptions.sync = true`, multi-key writes as a `WriteBatch`; transfers take striped application locks because LevelDB batches are atomic but not isolated |
 | walrusdb | `fdatasync` of the write-ahead log on every commit; transfers are transactions with key locks |
+| walrusdb-nogroup, walrusdb-lru | the same without group commit, or with LRU instead of CLOCK; only run by name |
 
 | Workload | Mix |
 |---|---|
@@ -167,7 +188,7 @@ include/        walrus.h, the public API
 src/walrus.c    puts the layers together behind walrus.h
 src/common/     io.c (pread/pwrite/fsync helpers, stop on failed sync), failpoint.c
 src/storage/    disk.c (4 KB pages, header, free list), crc32.c, page.h (on-disk format)
-src/buffer/     bufpool.c (page cache), replacer_lru.c (eviction order)
+src/buffer/     bufpool.c (page cache), replacer_clock.c and replacer_lru.c (what to evict)
 src/btree/      node.c (one slotted page), btree.c (the tree), btree_check.c (invariants)
 src/wal/        logrec.h (log record format), log.c (the write-ahead log), recovery.c
 src/txn/        txn.c (begin, commit, abort, checkpoints), lockmgr.c (key and page locks)

@@ -113,6 +113,8 @@ static int recover(wdb *db) {
 
 static int open_layers(wdb *db, const char *dir, const wdb_options *opt) {
     uint64_t checkpoint_bytes = (uint64_t)opt->checkpoint_mb << 20;
+    const wdb_replacer *policy =
+        opt->cache_policy == WDB_CACHE_LRU ? &wdb_replacer_lru : &wdb_replacer_clock;
     size_t path_size = strlen(dir) + sizeof("/walrus.db");
     char *path = malloc(path_size);
     if (!path) return WDB_BP_NOMEM;
@@ -126,8 +128,9 @@ static int open_layers(wdb *db, const char *dir, const wdb_options *opt) {
                           &pending);
     }
     free(path);
-    if (rc == WDB_LOG_OK) rc = wdb_bp_create(db->disk, opt->cache_pages, &db->pool);
+    if (rc == WDB_LOG_OK) rc = wdb_bp_create(db->disk, opt->cache_pages, policy, &db->pool);
     if (rc != WDB_BP_OK) return rc;
+    wdb_log_set_group_commit(db->log, opt->group_commit >= 0);
     wdb_bp_set_wal_hook(db->pool, log_before_page, db->log);
     if (pending) rc = recover(db);
     if (rc != WDB_BP_OK) return rc;

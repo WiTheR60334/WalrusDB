@@ -15,6 +15,7 @@ KEYS=${KEYS:-100000}
 OPS=${OPS:-10000}
 RUNS=${RUNS:-3}
 THREADS=${THREADS:-"1 4"}
+ENGINES=${ENGINES:-"all walrusdb-nogroup"}
 CACHE_MB=${CACHE_MB:-16}
 VALUE_SIZE=${VALUE_SIZE:-100}
 DIR=${DIR:-build/bench-data}
@@ -43,8 +44,10 @@ rm -f "$csv"
 cat "$info"
 
 for t in $THREADS; do
-    build/walrus-bench --keys "$KEYS" --ops "$OPS" --runs "$RUNS" --threads "$t" \
-        --cache-mb "$CACHE_MB" --value-size "$VALUE_SIZE" --dir "$DIR" --csv "$csv"
+    for e in $ENGINES; do
+        build/walrus-bench --keys "$KEYS" --ops "$OPS" --runs "$RUNS" --threads "$t" --engine "$e" \
+            --cache-mb "$CACHE_MB" --value-size "$VALUE_SIZE" --dir "$DIR" --csv "$csv"
+    done
 done
 
 echo

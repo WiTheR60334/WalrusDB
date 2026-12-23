@@ -3,6 +3,8 @@
  *
  *   walrus-bench [options]
  *     --engine sqlite|leveldb|walrusdb|all  (default all)
+ *              walrusdb-nogroup and walrusdb-lru are not part of all: walrusdb
+ *              without group commit, and with LRU as its cache policy
  *     --workload readheavy|balanced|scan|transfer|bulkload|all   (default all)
  *     --keys N         keys preloaded before a run          (default 100000)
  *     --ops N          timed operations per run, all threads (default 10000)
@@ -47,8 +49,10 @@ static const char *workload_names[W_COUNT] = {
 };
 
 static const bench_engine *engines[] = { &bench_engine_sqlite, &bench_engine_leveldb,
-                                         &bench_engine_walrus };
+                                         &bench_engine_walrus, &bench_engine_walrus_nogroup,
+                                         &bench_engine_walrus_lru };
 #define ENGINE_COUNT (sizeof(engines) / sizeof(engines[0]))
+#define ENGINES_IN_ALL 3
 
 typedef struct {
     const char *engine;   /* NULL = all */
@@ -68,6 +72,7 @@ typedef struct {
     double p50_us, p99_us;
     uint64_t ops, errors;
     double seconds;
+    uint64_t commits, syncs; /* syncs = 0: not known, or none */
     const char *note;
 } run_result;
 
@@ -289,11 +294,18 @@ static int run_mixed(const options *o, const bench_engine *e, void *db, workload
         offset += share;
         pthread_create(&th[t], NULL, worker_main, &wk[t]);
     }
+    uint64_t commits = 0, syncs = 0;
+    if (e->counters) e->counters(db, &commits, &syncs);
     pthread_barrier_wait(&start);
     uint64_t t0 = now_ns();
     for (int t = 0; t < nt; t++) pthread_join(th[t], NULL);
     uint64_t elapsed = now_ns() - t0;
     pthread_barrier_destroy(&start);
+    if (e->counters) {
+        e->counters(db, &res->commits, &res->syncs);
+        res->commits -= commits;
+        res->syncs -= syncs;
+    }
 
     int failed = 0;
     res->errors = 0;
@@ -318,28 +330,34 @@ static void csv_header_if_new(FILE *f) {
     if (ftell(f) == 0)
         fprintf(f, "date,engine,workload,run,keys,ops,threads,value_size,cache_mb,"
                    "ops_per_sec,p50_us,p99_us,seconds,errors,latency_unit,check,"
-                   "kernel,machine,durable\n");
+                   "kernel,machine,durable,commits,syncs\n");
 }
 
 static void emit(const options *o, FILE *csv, const bench_engine *engine, const char *wname,
                  const char *run, uint64_t keys, const run_result *r, const char *check) {
+    char sync[64] = "";
+    if (r->syncs)
+        snprintf(sync, sizeof(sync), "  %.0f syncs/s, %.1f commits each",
+                 (double)r->syncs / r->seconds, (double)r->commits / (double)r->syncs);
     printf("  %-8s %-15s run %-6s %10.0f ops/s  p50 %9.1f us  p99 %9.1f us  errors %" PRIu64
-           "%s%s%s\n",
+           "%s%s%s%s\n",
            engine->name, wname, run, r->ops_per_sec, r->p50_us, r->p99_us, r->errors,
            check && *check ? "  check " : "", check ? check : "",
-           engine->durable ? "" : "  (not durable yet)");
+           engine->durable ? "" : "  (not durable yet)", sync);
     if (!csv) return;
     struct utsname u;
     uname(&u);
     char date[32];
+    char counts[48] = ","; /* empty where not known */
+    if (r->syncs) snprintf(counts, sizeof(counts), "%" PRIu64 ",%" PRIu64, r->commits, r->syncs);
     time_t now = time(NULL);
     strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", localtime(&now));
     fprintf(csv,
             "%s,%s,%s,%s,%" PRIu64 ",%" PRIu64 ",%d,%zu,%zu,%.1f,%.1f,%.1f,%.3f,%" PRIu64
-            ",%s,%s,%s,%s,%s\n",
+            ",%s,%s,%s,%s,%s,%s\n",
             date, engine->name, wname, run, keys, r->ops, o->threads, o->value_size, o->cache_mb,
             r->ops_per_sec, r->p50_us, r->p99_us, r->seconds, r->errors, r->note,
-            check ? check : "", u.release, u.machine, engine->durable ? "yes" : "no");
+            check ? check : "", u.release, u.machine, engine->durable ? "yes" : "no", counts);
     fflush(csv);
 }
 
@@ -457,8 +475,8 @@ static int bench_bulkload(const options *o, FILE *csv, const bench_engine *e) {
 
 static void usage(const char *argv0) {
     fprintf(stderr,
-            "usage: %s [--engine sqlite|leveldb|walrusdb|all] "
-            "[--workload readheavy|balanced|scan|transfer|bulkload|all]\n"
+            "usage: %s [--engine sqlite|leveldb|walrusdb|walrusdb-nogroup|walrusdb-lru|all]\n"
+            "       [--workload readheavy|balanced|scan|transfer|bulkload|all]\n"
             "       [--keys N] [--ops N] [--threads N] [--value-size N] [--accounts N]\n"
             "       [--cache-mb N] [--runs N] [--dir PATH] [--csv FILE] [--seed N]\n",
             argv0);
@@ -540,7 +558,7 @@ int main(int argc, char **argv) {
     int failures = 0;
     for (size_t i = 0; i < ENGINE_COUNT; i++) {
         const bench_engine *e = engines[i];
-        if (o.engine && strcmp(o.engine, e->name)) continue;
+        if (o.engine ? strcmp(o.engine, e->name) != 0 : i >= ENGINES_IN_ALL) continue;
         printf("%s: %s\n", e->name, e->setup);
         for (int w = 0; w < W_COUNT; w++) {
             if (o.workload >= 0 && o.workload != w) continue;

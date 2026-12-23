@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "../common/failpoint.h"
@@ -22,6 +23,12 @@
 
 /* wdb_log_reserve writes the buffer out once it holds this much. */
 #define WRITE_AT (1u << 20)
+
+/* Small writes make the file longer by this much at a time. */
+#define GROW_BY (256 * 1024)
+
+/* The longest a leader waits for others to join its sync. */
+#define GATHER_MAX_NS 1000000
 
 typedef struct {
     uint64_t base; /* LSN of its first record */
@@ -52,9 +59,23 @@ struct wdb_log {
     size_t nsegs;
     chunk active, written;
     int to_write; /* `written` is not in the file yet; guarded by flush_mu */
+    off_t grown_to; /* the last segment is this long, if not longer; the same */
     atomic_uint_fast64_t durable; /* every record before this LSN is on disk */
     atomic_int stopped;
     atomic_uint_fast64_t syncs;
+
+    /* Group commit. Everything here is guarded by group_mu, which is taken after
+     * flush_mu and never held during I/O. */
+    int group_commit;
+    pthread_mutex_t group_mu;
+    pthread_cond_t synced; /* a leader is done */
+    pthread_cond_t joined; /* enough are waiting for the leader to go ahead */
+    int leading;           /* a thread is in lead() */
+    uint64_t covers;       /* its sync covers every record before this LSN; 0 = not known yet */
+    unsigned waiting;      /* threads that need a sync later than that one */
+    unsigned group;        /* threads that this sync, or the last one, is for */
+    unsigned expected;     /* how many the next sync will probably be for */
+    int64_t sync_ns;       /* what a sync takes, on average */
 };
 
 static off_t offset_in(const segment *seg, uint64_t lsn) {
@@ -124,6 +145,7 @@ static int create_segment(wdb_log *log, uint64_t base) {
     rc = add_segment(log, base, fd, path);
     if (rc != WDB_LOG_OK) goto fail;
     free(tmp);
+    log->grown_to = 0;
     return WDB_LOG_OK;
 
 fail:;
@@ -163,6 +185,7 @@ static int start_empty(wdb_log *log, uint64_t base) {
      * records to come. */
     segment *seg = last_segment(log);
     if (ftruncate(seg->fd, WDB_LOG_FILE_HEADER) != 0) return WDB_LOG_IO;
+    log->grown_to = 0;
     wdb_sync_or_die(seg->fd, "log truncate");
     pthread_mutex_lock(&log->mu);
     log->active.len = log->written.len = 0;
@@ -302,6 +325,14 @@ int wdb_log_open(const char *path, uint64_t segment_size, uint64_t checkpoint_ls
     if (!log) return WDB_LOG_NOMEM;
     pthread_mutex_init(&log->flush_mu, NULL);
     pthread_mutex_init(&log->mu, NULL);
+    pthread_mutex_init(&log->group_mu, NULL);
+    pthread_condattr_t attr;
+    pthread_condattr_init(&attr);
+    pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+    pthread_cond_init(&log->synced, &attr);
+    pthread_cond_init(&log->joined, &attr);
+    pthread_condattr_destroy(&attr);
+    log->group_commit = 1;
     log->segment_size = segment_size;
     log->stem = strdup(path);
 
@@ -351,6 +382,9 @@ void wdb_log_close(wdb_log *log) {
     free(log->stem);
     free(log->active.data);
     free(log->written.data);
+    pthread_cond_destroy(&log->joined);
+    pthread_cond_destroy(&log->synced);
+    pthread_mutex_destroy(&log->group_mu);
     pthread_mutex_destroy(&log->mu);
     pthread_mutex_destroy(&log->flush_mu);
     free(log);
@@ -383,6 +417,20 @@ uint64_t wdb_log_append(wdb_log *log, wdb_logrec *rec) {
 
 /* ---------- writing and syncing ---------- */
 
+/* A sync takes about twice as long if the file has grown, because its new length
+ * has to be saved as well. So make room for the writes to come. The zeros end the
+ * log just as the end of the file does. Only the last segment has any: a segment
+ * is full once records have taken all of its room. If this fails, it was only an
+ * attempt. */
+static void grow(wdb_log *log, off_t from, size_t len) {
+    static const unsigned char zeros[GROW_BY];
+    off_t to = from + GROW_BY, full = (off_t)log->segment_size + WDB_LOG_FILE_HEADER;
+    if (to > full) to = full;
+    if (len > GROW_BY / 4 || from + (off_t)len <= log->grown_to || from + (off_t)len >= to) return;
+    if (wdb_pwrite_full(last_segment(log)->fd, zeros, (size_t)(to - from), from) == WDB_IO_OK)
+        log->grown_to = to;
+}
+
 /* Write all records appended so far to the file. Call with flush_mu held. Sets
  * *end to where they end. */
 static int write_out(wdb_log *log, uint64_t *end) {
@@ -409,6 +457,7 @@ static int write_out(wdb_log *log, uint64_t *end) {
         rc = create_segment(log, w.start);
     }
     const segment *seg = last_segment(log);
+    if (rc == WDB_LOG_OK) grow(log, offset_in(seg, w.start), w.len);
     if (rc != WDB_LOG_OK ||
         wdb_pwrite_full(seg->fd, w.data, w.len, offset_in(seg, w.start)) != WDB_IO_OK) {
         atomic_store(&log->stopped, 1);
@@ -433,25 +482,93 @@ int wdb_log_reserve(wdb_log *log) {
 
 int wdb_log_is_durable(wdb_log *log, uint64_t lsn) { return lsn < atomic_load(&log->durable); }
 
-int wdb_log_flush(wdb_log *log, uint64_t lsn) {
-    if (wdb_log_is_durable(log, lsn)) return WDB_LOG_OK;
+/* Sync what write_out wrote. Call with flush_mu held. */
+static void sync_to(wdb_log *log, uint64_t end) {
+    wdb_sync_or_die(last_segment(log)->fd, "log sync");
+    atomic_fetch_add(&log->syncs, 1);
+    atomic_store(&log->durable, end);
+}
+
+static int sync_alone(wdb_log *log) {
+    uint64_t end;
     pthread_mutex_lock(&log->flush_mu);
-    int rc = WDB_LOG_OK;
-    /* Another thread's sync may have covered us while we waited. */
-    if (!wdb_log_is_durable(log, lsn)) {
-        uint64_t end = 0;
-        rc = write_out(log, &end);
-        if (rc == WDB_LOG_OK) {
-            wdb_sync_or_die(last_segment(log)->fd, "log sync");
-            atomic_fetch_add(&log->syncs, 1);
-            atomic_store(&log->durable, end);
-            /* A page newer than the whole log: the files do not match. */
-            if (lsn >= end) rc = WDB_LOG_CORRUPT;
-        }
-    }
+    int rc = write_out(log, &end);
+    if (rc == WDB_LOG_OK) sync_to(log, end);
     pthread_mutex_unlock(&log->flush_mu);
     return rc;
 }
+
+static int64_t now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+/* Give the others a moment to join. Call with group_mu held. */
+static void gather(wdb_log *log) {
+    int64_t wait = log->sync_ns / 2;
+    int64_t until = now_ns() + (wait < GATHER_MAX_NS ? wait : GATHER_MAX_NS);
+    struct timespec t = { .tv_sec = until / 1000000000, .tv_nsec = until % 1000000000 };
+    while (log->waiting < log->expected &&
+           pthread_cond_timedwait(&log->joined, &log->group_mu, &t) == 0);
+}
+
+/* Write and sync the log for everyone waiting. Call with group_mu held; drops it
+ * meanwhile. */
+static int lead(wdb_log *log) {
+    uint64_t end;
+    int64_t took = 0;
+    log->leading = 1;
+    if (!atomic_load(&log->stopped)) gather(log);
+    pthread_mutex_unlock(&log->group_mu);
+
+    pthread_mutex_lock(&log->flush_mu);
+    int rc = write_out(log, &end);
+    if (rc == WDB_LOG_OK) {
+        pthread_mutex_lock(&log->group_mu);
+        log->covers = end;
+        log->group = log->waiting;
+        log->waiting = 0;
+        pthread_mutex_unlock(&log->group_mu);
+        took = now_ns();
+        sync_to(log, end);
+        took = now_ns() - took;
+    }
+    pthread_mutex_unlock(&log->flush_mu);
+
+    pthread_mutex_lock(&log->group_mu);
+    if (rc == WDB_LOG_OK) {
+        /* Those who came during the sync are waiting already, and the ones it was
+         * for are likely to be back soon with their next commit. */
+        log->expected = log->waiting + log->group;
+        log->sync_ns += (took - log->sync_ns) / 4;
+    }
+    log->covers = 0;
+    log->leading = 0;
+    pthread_cond_broadcast(&log->synced);
+    return rc;
+}
+
+int wdb_log_flush(wdb_log *log, uint64_t lsn) {
+    if (wdb_log_is_durable(log, lsn)) return WDB_LOG_OK;
+    /* A page newer than the whole log: the files do not match. */
+    if (lsn >= wdb_log_end(log)) return WDB_LOG_CORRUPT;
+    if (!log->group_commit) return sync_alone(log);
+
+    int rc = WDB_LOG_OK;
+    pthread_mutex_lock(&log->group_mu);
+    if (lsn < log->covers) log->group++;
+    else if (!wdb_log_is_durable(log, lsn)) log->waiting++;
+    if (log->leading && log->waiting >= log->expected) pthread_cond_signal(&log->joined);
+    while (rc == WDB_LOG_OK && !wdb_log_is_durable(log, lsn)) {
+        if (log->leading) pthread_cond_wait(&log->synced, &log->group_mu);
+        else rc = lead(log);
+    }
+    pthread_mutex_unlock(&log->group_mu);
+    return rc;
+}
+
+void wdb_log_set_group_commit(wdb_log *log, int on) { log->group_commit = on; }
 
 int wdb_log_flush_all(wdb_log *log) {
     if (atomic_load(&log->stopped)) return WDB_LOG_IO;

@@ -33,7 +33,7 @@ typedef struct {
 static int db_open(db *d, const char *name, size_t frames) {
     snprintf(d->path, sizeof(d->path), "%s/%s", tmpdir, name);
     return wdb_disk_open(d->path, WDB_DISK_CREATE, &d->disk) == WDB_DISK_OK &&
-           wdb_bp_create(d->disk, frames, &d->bp) == WDB_BP_OK &&
+           wdb_bp_create(d->disk, frames, &wdb_replacer_clock, &d->bp) == WDB_BP_OK &&
            wdb_bt_open(d->bp, &d->t) == WDB_BT_OK;
 }
 

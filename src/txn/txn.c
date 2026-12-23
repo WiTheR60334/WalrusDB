@@ -31,7 +31,7 @@ struct wdb_txnmgr {
 
 struct wdb_txn {
     wdb_txnmgr *m;
-    uint64_t id;
+    uint64_t id;        /* 0 before the first log record */
     uint64_t first_lsn; /* oldest log record, 0 before the first change */
     uint64_t last_lsn;  /* newest one */
     wdb_locker locker;
@@ -137,6 +137,8 @@ static int claim_write(void *ctx, wdb_pgno pgno, uint64_t page_lsn) {
 }
 
 static uint64_t append(wdb_txn *t, wdb_logrec *rec) {
+    /* Not before, so that threads which only read need not meet here. */
+    if (!t->id) t->id = atomic_fetch_add(&t->m->next_id, 1);
     rec->txn_id = t->id;
     rec->prev_lsn = t->last_lsn;
     return t->last_lsn = wdb_log_append(t->m->log, rec);
@@ -180,7 +182,6 @@ static uint64_t log_change(void *ctx, wdb_pgno pgno, const unsigned char *before
 static void txn_init(wdb_txnmgr *m, wdb_txn *t) {
     memset(t, 0, sizeof(*t));
     t->m = m;
-    t->id = atomic_fetch_add(&m->next_id, 1);
 }
 
 int wdb_txn_begin(wdb_txnmgr *m, wdb_txn **out) {

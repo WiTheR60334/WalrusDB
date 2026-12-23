@@ -67,7 +67,7 @@ static int env_open_or_recover(env *e, const char *name, size_t frames, wdb_reco
     if (wdb_disk_open(path(name, "db"), WDB_DISK_CREATE, &e->disk) != WDB_DISK_OK) return -1;
     uint64_t checkpoint = wdb_disk_checkpoint_lsn(e->disk);
     if (wdb_log_open(log_path(name), segment_size, checkpoint, &e->log, &pending) != 0 ||
-        (pending && !info) || wdb_bp_create(e->disk, frames, &e->pool) != 0)
+        (pending && !info) || wdb_bp_create(e->disk, frames, &wdb_replacer_clock, &e->pool) != 0)
         return -1;
     wdb_bp_set_wal_hook(e->pool, hook, e->log);
     if (pending && wdb_recover(e->pool, e->log, checkpoint, info) != 0) return -1;

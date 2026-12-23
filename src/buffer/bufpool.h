@@ -16,8 +16,9 @@
  *   - The first 4 bytes (page_id) and the checksum field belong to the disk
  *     manager; it stamps them on every write.
  *
- * Thread-safe. Disk reads and eviction writes happen outside the pool mutex,
- * so a slow miss does not block hits on other pages.
+ * Thread-safe. Disk reads and eviction writes happen outside every mutex, so a
+ * slow miss does not block hits on other pages. Hits on different pages do not
+ * block each other either, with the CLOCK policy (see replacer.h).
  */
 #ifndef WALRUS_BUFPOOL_H
 #define WALRUS_BUFPOOL_H
@@ -26,6 +27,7 @@
 #include <stdint.h>
 
 #include "../storage/disk.h"
+#include "replacer.h"
 
 typedef struct wdb_bufpool wdb_bufpool;
 typedef struct wdb_page wdb_page; /* a pinned frame */
@@ -49,8 +51,9 @@ typedef struct {
  * the write and is returned to the caller. */
 typedef int (*wdb_wal_hook)(void *ctx, uint64_t page_lsn);
 
-/* The pool uses disk but does not own it: destroy the pool first. */
-int wdb_bp_create(wdb_disk *disk, size_t nframes, wdb_bufpool **out);
+/* The pool uses disk but does not own it: destroy the pool first. policy is
+ * &wdb_replacer_clock or &wdb_replacer_lru. */
+int wdb_bp_create(wdb_disk *disk, size_t nframes, const wdb_replacer *policy, wdb_bufpool **out);
 
 /* Set before other threads use the pool. NULL removes the hook. */
 void wdb_bp_set_wal_hook(wdb_bufpool *bp, wdb_wal_hook hook, void *ctx);

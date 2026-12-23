@@ -1,6 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../../src/buffer/bufpool.h"
-#include "../../src/buffer/replacer_lru.h"
 #include "../../src/common/io.h"
 #include "check.h"
 
@@ -31,6 +30,7 @@ static int body_is(const unsigned char *data, uint64_t v) {
 /* A new data file whose pages 1..npages hold their own page number. */
 static wdb_disk *make_disk(const char *name, int npages) {
     snprintf(path, sizeof(path), "%s/%s", tmpdir, name);
+    unlink(path); /* from the run with the other policy */
     wdb_disk *d = NULL;
     CHECK(wdb_disk_open(path, WDB_DISK_CREATE, &d) == WDB_DISK_OK);
     int ok = 1;
@@ -45,9 +45,12 @@ static wdb_disk *make_disk(const char *name, int npages) {
     return d;
 }
 
+/* Every test of the pool runs with both. */
+static const wdb_replacer *policy = &wdb_replacer_lru;
+
 static wdb_bufpool *make_pool(wdb_disk *d, size_t frames) {
     wdb_bufpool *bp = NULL;
-    CHECK(wdb_bp_create(d, frames, &bp) == WDB_BP_OK);
+    CHECK(wdb_bp_create(d, frames, policy, &bp) == WDB_BP_OK);
     return bp;
 }
 
@@ -85,23 +88,67 @@ static int on_disk(wdb_disk *d, wdb_pgno p, uint64_t v) {
 
 /* ---------- tests ---------- */
 
+/* Frames that the test does not want evicted. */
+static int take(void *ctx, uint32_t f) { return !((unsigned *)ctx)[f]; }
+
 static void test_lru_replacer(void) {
-    wdb_lru r;
-    CHECK(wdb_lru_init(&r, 5) == 0);
-    CHECK(wdb_lru_victim(&r) == WDB_LRU_NONE);
-    for (uint32_t f = 0; f < 5; f++) wdb_lru_add(&r, f);
-    wdb_lru_add(&r, 0);    /* already present: keeps its place */
-    wdb_lru_remove(&r, 2); /* middle */
-    wdb_lru_remove(&r, 4); /* newest */
-    wdb_lru_remove(&r, 4); /* absent: no-op */
-    CHECK(wdb_lru_size(&r) == 3);
-    CHECK(wdb_lru_victim(&r) == 0);
-    wdb_lru_add(&r, 0); /* now the newest */
-    CHECK(wdb_lru_victim(&r) == 1);
-    CHECK(wdb_lru_victim(&r) == 3);
-    CHECK(wdb_lru_victim(&r) == 0);
-    CHECK(wdb_lru_victim(&r) == WDB_LRU_NONE && wdb_lru_size(&r) == 0);
-    wdb_lru_destroy(&r);
+    const wdb_replacer *lru = &wdb_replacer_lru;
+    unsigned pinned[5] = { 0 };
+    void *r = lru->create(5);
+    CHECK(r != NULL);
+    for (uint32_t f = 0; f < 5; f++) lru->loaded(r, f);
+    CHECK(lru->victim(r, take, pinned) == 0);
+    lru->loaded(r, 0); /* now the newest */
+    lru->hit(r, 2);    /* from the middle: 1 3 4 0 2 */
+    lru->hit(r, 1);    /* from the end:    3 4 0 2 1 */
+    lru->hit(r, 1);    /* the newest already */
+    CHECK(lru->victim(r, take, pinned) == 3);
+    pinned[3] = pinned[4] = 1;
+    CHECK(lru->victim(r, take, pinned) == 0);
+    pinned[0] = pinned[2] = 1;
+    CHECK(lru->victim(r, take, pinned) == 1);
+    pinned[1] = 1;
+    CHECK(lru->victim(r, take, pinned) == WDB_NO_FRAME);
+    pinned[4] = 0; /* kept its place */
+    CHECK(lru->victim(r, take, pinned) == 4);
+    lru->destroy(r);
+    lru->destroy(NULL);
+
+    unsigned one = 0;
+    r = lru->create(1);
+    lru->loaded(r, 0);
+    lru->hit(r, 0);
+    CHECK(lru->victim(r, take, &one) == 0);
+    lru->destroy(r);
+}
+
+static void test_clock_replacer(void) {
+    const wdb_replacer *clock = &wdb_replacer_clock;
+    unsigned pinned[5] = { 0 };
+    void *r = clock->create(5);
+    CHECK(r != NULL);
+    for (uint32_t f = 0; f < 5; f++) clock->loaded(r, f);
+    clock->hit(r, 0);
+    clock->hit(r, 2);
+    CHECK(clock->victim(r, take, pinned) == 1); /* used only once; clears 0 */
+    clock->loaded(r, 1);
+    CHECK(clock->victim(r, take, pinned) == 3); /* clears 2 */
+    clock->loaded(r, 3);
+    CHECK(clock->victim(r, take, pinned) == 4);
+    clock->loaded(r, 4);
+    CHECK(clock->victim(r, take, pinned) == 0); /* its second chance is over */
+    clock->hit(r, 0);
+    clock->loaded(r, 0); /* a new page does not inherit the bit */
+    for (uint32_t f = 1; f < 5; f++) clock->hit(r, f);
+    CHECK(clock->victim(r, take, pinned) == 0);
+    for (uint32_t f = 0; f < 5; f++) clock->hit(r, f); /* all used: a full round, then */
+    CHECK(clock->victim(r, take, pinned) == 1);
+    for (int f = 0; f < 5; f++) pinned[f] = f != 1;
+    CHECK(clock->victim(r, take, pinned) == 1);
+    pinned[1] = 1;
+    CHECK(clock->victim(r, take, pinned) == WDB_NO_FRAME);
+    clock->destroy(r);
+    clock->destroy(NULL);
 }
 
 static void test_hits_and_misses(void) {
@@ -161,6 +208,7 @@ static void test_pinned_page_is_never_evicted(void) {
 }
 
 static void test_eviction_follows_lru_order(void) {
+    if (policy != &wdb_replacer_lru) return;
     wdb_disk *d = make_disk("lru.db", 8);
     wdb_bufpool *bp = make_pool(d, 4);
     for (wdb_pgno p = 1; p <= 4; p++) CHECK(touch(bp, p) == 0);
@@ -175,15 +223,31 @@ static void test_eviction_follows_lru_order(void) {
     CHECK(touch(bp, 2) == 0); /* 2 was indeed evicted; takes 5's frame */
     CHECK(touch(bp, 5) == 0);
 
-    /* What counts is when a page was unpinned, not when it was fetched. */
+    /* What counts is when a page was last fetched, not when it was unpinned. */
     wdb_page *a, *b;
     CHECK(wdb_bp_fetch(bp, 3, &a) == WDB_BP_OK);
     CHECK(wdb_bp_fetch(bp, 4, &b) == WDB_BP_OK);
     CHECK(wdb_bp_unpin(bp, b, 0) == WDB_BP_OK);
-    CHECK(wdb_bp_unpin(bp, a, 0) == WDB_BP_OK); /* 2 5 4 3 */
+    CHECK(wdb_bp_unpin(bp, a, 0) == WDB_BP_OK); /* 2 5 3 4 */
     CHECK(touch(bp, 6) == 0 && touch(bp, 7) == 0 && touch(bp, 8) == 0);
-    CHECK(touch(bp, 3) == 1);
-    CHECK(touch(bp, 4) == 0);
+    CHECK(touch(bp, 4) == 1);
+    CHECK(touch(bp, 3) == 0);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+/* Pages used again and again survive a scan of many pages that are used once. */
+static void test_clock_keeps_pages_in_use(void) {
+    if (policy != &wdb_replacer_clock) return;
+    wdb_disk *d = make_disk("clock.db", 40);
+    wdb_bufpool *bp = make_pool(d, 8);
+    int kept = 0;
+    for (wdb_pgno p = 1; p <= 3; p++) CHECK(touch(bp, p) == 0 && touch(bp, p) == 1);
+    for (wdb_pgno p = 4; p <= 40; p++) {
+        CHECK(touch(bp, p) == 0);
+        kept += touch(bp, 1 + p % 3);
+    }
+    CHECK(kept == 37);
     CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
     CHECK(wdb_disk_close(d) == WDB_DISK_OK);
 }
@@ -556,19 +620,26 @@ int main(void) {
         return EXIT_FAILURE;
     }
     RUN(test_lru_replacer);
-    RUN(test_hits_and_misses);
-    RUN(test_pinned_page_is_never_evicted);
-    RUN(test_eviction_follows_lru_order);
-    RUN(test_dirty_page_is_written_before_reuse);
-    RUN(test_flush_and_reopen);
-    RUN(test_free_page);
-    RUN(test_failed_read_releases_the_frame);
-    RUN(test_wal_hook);
-    RUN(test_dirty_pages);
-    RUN(test_dirty_pages_waits_for_eviction);
-    RUN(test_patch);
-    RUN(test_change_during_flush_stays_dirty);
-    RUN(test_concurrent_random_pages);
+    RUN(test_clock_replacer);
+    const wdb_replacer *policies[] = { &wdb_replacer_lru, &wdb_replacer_clock };
+    for (int i = 0; i < 2; i++) {
+        policy = policies[i];
+        printf("with %s:\n", policy->name);
+        RUN(test_hits_and_misses);
+        RUN(test_pinned_page_is_never_evicted);
+        RUN(test_eviction_follows_lru_order);
+        RUN(test_clock_keeps_pages_in_use);
+        RUN(test_dirty_page_is_written_before_reuse);
+        RUN(test_flush_and_reopen);
+        RUN(test_free_page);
+        RUN(test_failed_read_releases_the_frame);
+        RUN(test_wal_hook);
+        RUN(test_dirty_pages);
+        RUN(test_dirty_pages_waits_for_eviction);
+        RUN(test_patch);
+        RUN(test_change_during_flush_stays_dirty);
+        RUN(test_concurrent_random_pages);
+    }
 
     char cmd[300];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", tmpdir);

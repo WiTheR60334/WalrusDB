@@ -51,7 +51,7 @@ page is on disk (the WAL rule).
 
 [`include/walrus.h`](../include/walrus.h) is the reference: open, close, sync,
 begin, commit, abort, get, get for update, put, delete, scan, statistics and the
-tree check. Still to come is one option, `group_commit` (stage 7).
+tree check.
 
 Keys up to 64 bytes, values up to 1 KB in version 1, kept in byte order. A NULL
 transaction runs one operation in its own transaction. `WDB_LOCK_TIMEOUT` means
@@ -84,6 +84,7 @@ src/
   common/   io.c, failpoint.c                      (stage 0)
   storage/  disk.c, page.h, crc32.c                (stage 1, done)
   buffer/   bufpool.c, replacer_lru.c              (stage 2, done)
+            replacer_clock.c                       (stage 7, done)
   btree/    btree.c, node.c, btree_check.c         (stage 3, done)
   txn/      txn.c, lockmgr.c                       (stage 5, done)
   wal/      log.c, logrec.c                        (stage 5, done)
@@ -141,9 +142,11 @@ A database is a folder with `walrus.db` (4 KB pages) and the log in one or more
 `src/storage/disk.c` treats `walrus.db` as an array of pages and owns page 0.
 
 - **Checksums.** Every write stamps the page's own number into `page_id` and a
-  CRC32 (slicing-by-8) of the page, with the checksum field zeroed, into
-  `checksum`. Every read checks both, so a flipped bit, a torn write or a page
-  written to the wrong offset comes back as `WDB_DISK_CORRUPT`.
+  CRC32 of the page, with the checksum field zeroed, into `checksum`. The CRC
+  uses the carry-less multiplication of x86-64 CPUs that have it (0.2 µs per
+  page), and slicing-by-8 tables elsewhere (1.9 µs). Every read checks both, so a
+  flipped bit, a torn write or a page written to the wrong offset comes back as
+  `WDB_DISK_CORRUPT`.
 - **Free list.** A freed page is rewritten as type 3 with `link` pointing at
   the previous head, and becomes the new head. Allocation pops the head (most
   recently freed first) and rewrites it as type 0; with an empty list it grows
@@ -174,11 +177,16 @@ saying whether they changed it.
 
 - **Pins.** A page with a pin count above 0 is never evicted. If every frame is
   pinned, a fetch returns `WDB_BP_FULL` instead of waiting.
-- **LRU.** A frame joins the replacer when its last pin is dropped, and the
-  victim is the frame unpinned longest ago. The replacer has its own small
-  interface so CLOCK can be tried in stage 7.
-- **Latches.** Each frame has a read-write latch for the page's bytes. One pool
-  mutex guards everything else: page table, pin counts, dirty flags, LRU list.
+- **Replacement.** `replacer.h` is a small interface with two policies behind it.
+  CLOCK is the default since stage 7: one bit per frame, set when a cached page is
+  used again, and a hand that clears set bits and evicts the first page without
+  one. LRU evicts the page fetched longest ago. See stage 7 below for how they
+  compare.
+- **Latches.** Each frame has a read-write latch for the page's bytes.
+- **Locks.** Finding a cached page takes one of 64 mutexes, by page number, and a
+  clean unpin takes none. Misses, evictions, dirty flags and flushes go through one
+  pool mutex. A frame can only be evicted while both are held and its pin count is
+  0. (Until stage 7 the pool mutex guarded everything.)
 - **Misses do not block hits.** Disk reads and eviction writes run outside the
   pool mutex. Meanwhile both the outgoing and the incoming page number map to
   the frame, which is marked busy, so a thread wanting either page waits rather
@@ -259,8 +267,11 @@ Records for new pages hold the whole page, because after a power failure the
 space a file has just grown into can contain anything.
 
 - **Appending** copies the record into memory. `wdb_log_flush(lsn)` writes and
-  syncs. Threads that commit at the same moment share a sync: whoever waited finds
-  its record already durable. (Stage 7 adds a flusher thread on top.)
+  syncs, for several threads at once if it can: see group commit below.
+- **Room to write.** A sync takes about twice as long if the file has grown, because
+  the file system then has to save the new length too. So small writes extend the
+  last segment by 256 KB of zeros at a time. The first zeros end the log just as the
+  end of the file would, and opening the database cuts them off.
 - **End of the log.** At open, records are checked one by one; the log ends before
   the first that is short, has the wrong LSN or fails its CRC32. What is left of
   that one is cut off. In any segment but the last it means damage, and the
@@ -268,6 +279,60 @@ space a file has just grown into can contain anything.
 - **Failures.** A failed sync stops the process (exit 87). A failed write stops the
   engine: every later call returns `WDB_IO`, and by the WAL rule no page reaches
   the data file any more. The database has to be reopened.
+
+### Group commit (stage 7)
+
+A commit has to wait for a sync, and a disk does only so many per second. But one
+sync makes everything written before it durable, so threads that commit at the same
+time can share it.
+
+- **Leader and followers.** The first thread that needs a sync leads: it writes and
+  syncs the log for all. Those who come meanwhile sleep. If their record was not
+  part of that write, one of them leads the next sync, for all of them.
+- **Gathering.** Before syncing, the leader waits until as many threads have come as
+  took part last time, for at most half the time a sync takes, and 1 ms. That turns
+  2 commits per sync into 4 with 4 threads. A single thread is never made to wait.
+- **Off switch.** With `group_commit = -1` every commit does its own sync.
+
+The plan was a separate flusher thread. Both were built and measured. With 4 to 16
+threads they are equally fast, but with one thread every commit has to wake the
+flusher and be woken by it, which cost 23 to 37% of the throughput. A
+leader does the work itself, and there is no thread to start, stop and handle
+failures of.
+
+Before, threads already shared a sync now and then, by queueing on the mutex. That
+gave 1.1 to 1.5 commits per sync, and it was unfair: the thread that had just synced
+often got the mutex again while others starved.
+
+Commits per second and 99th percentile latency of single puts, with every sync slowed
+down by 1 ms to act like a typical SSD:
+
+| Threads | Stage 6 | Off | On | Commits per sync, on |
+|---|---|---|---|---|
+| 1 | | 719, 1.8 ms | 728, 1.8 ms | 1.0 |
+| 4 | 685, 165 ms | 712, 116 ms | 2,635, 2.2 ms | 4.0 |
+| 16 | 687, 810 ms | 727, 1,212 ms | 8,896, 2.6 ms | 16.0 |
+
+### Tuning (stage 7)
+
+What `perf` found, and what was done about it. Measured on a 4-core cloud VM:
+
+| Hot spot | Change | Before | After |
+|---|---|---|---|
+| Cached reads: 4 threads queue for the pool mutex, six times per read | a mutex per part of the page table, unpin without a lock, CLOCK, transaction ids only for writers | 281,000 reads/s | 1,519,000 reads/s |
+| Single commits: each sync also saves the log's new length | make room ahead | 6,400 to 8,700 commits/s | 15,100 to 18,700 commits/s |
+| Bulk loading: more than half of the time goes to CRC32 and to comparing pages for the log | carry-less multiplication; compare 128 bytes, then 8 at a time | 313,000 sorted and 171,000 random rows/s | 415,000 and 229,000 |
+
+**CLOCK against LRU.** In a simulation with 10,000 pages, a cache of 1,000 and
+skewed access (Zipf 0.99), CLOCK finds 67.4% of the pages in the cache and LRU 66.4%;
+with a scan of 3,000 pages now and then, 67.0% and 66.0%. A page starts without its
+bit set, so pages used only once go first. With uniform access they are equal. The
+bigger difference is the lock: LRU has to move a page to the front of a list on every
+hit, so 4 threads get 424,000 cached reads/s instead of 1,519,000. LRU stays as the
+option `cache_policy = WDB_CACHE_LRU`, to compare with.
+
+What limits writers now is the tree-wide lock and page locks (see Transactions).
+
 ### Checkpoints (stage 6)
 
 Without checkpoints the log would grow for ever and recovery would read all of it.
@@ -394,8 +459,11 @@ Each stage ends with a gate: its tests pass and it can be demoed.
    checkpoints, log truncation. *Gate:* walrus-crash survives 1,000 random
    kills. Passed on 2026-12-23: 1,000 kills and 635 more during recovery, 1.8
    million reported transactions, 470 rolled back, nothing lost (seed 2026).
-7. **Group commit and tuning.** Log flusher thread, perf profiling, optional
-   CLOCK. *Gate:* crash test passes with group commit; fsyncs/s drop.
+7. **Group commit and tuning** (done). Shared log syncs, perf profiling, CLOCK.
+   *Gate:* crash test passes with group commit; fsyncs/s drop. Passed on 2026-12-23:
+   1,000 kills and 688 more during recovery, 2.6 million reported transactions,
+   nothing lost (seed 2027), and 4 threads need 3.8 times fewer syncs per commit in
+   the balanced workload, 16 threads 10 times fewer.
 8. **Benchmarks and write-up.** Full suite, charts, README results, recorded
    crash demo.
 
@@ -420,7 +488,8 @@ total must be unchanged. Every reported transaction must be there. What a
 transaction does follows from the seed and its number, so the checker also knows
 what each thread was doing when it died, and that must be there in full or not at
 all. There may be no other key, and the tree and all its pages must be sound. Cache
-size varies from 256 KB to 4 MB, with a checkpoint every 1 MB of log. Gate: 1,000
+size varies from 256 KB to 4 MB, with a checkpoint every 1 MB of log. Group commit is
+on in three of four runs, and CLOCK is the policy in three of four. Gate: 1,000
 loops, zero failures.
 
 `make test-crash` runs 100 of them, also in CI.

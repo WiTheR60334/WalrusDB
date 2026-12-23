@@ -1,53 +1,66 @@
-#include "replacer_lru.h"
-
+#include <pthread.h>
 #include <stdlib.h>
 
-int wdb_lru_init(wdb_lru *r, size_t capacity) {
-    r->capacity = capacity;
-    r->size = 0;
-    r->head = r->tail = WDB_LRU_NONE;
-    r->prev = malloc(capacity * sizeof(*r->prev));
-    r->next = malloc(capacity * sizeof(*r->next));
-    r->present = calloc(capacity, 1);
-    if (!r->prev || !r->next || !r->present) {
-        wdb_lru_destroy(r);
-        return -1;
-    }
-    return 0;
-}
+#include "replacer.h"
 
-void wdb_lru_destroy(wdb_lru *r) {
+/* A doubly linked list of all frames, the last used one first. */
+typedef struct {
+    pthread_mutex_t mu;
+    uint32_t head, tail;
+    uint32_t *prev, *next;
+} lru;
+
+static void lru_destroy(void *arg) {
+    lru *r = arg;
+    if (!r) return;
+    pthread_mutex_destroy(&r->mu);
     free(r->prev);
     free(r->next);
-    free(r->present);
-    r->prev = r->next = NULL;
-    r->present = NULL;
-    r->size = 0;
+    free(r);
 }
 
-void wdb_lru_add(wdb_lru *r, uint32_t f) {
-    if (f >= r->capacity || r->present[f]) return;
-    r->present[f] = 1;
-    r->prev[f] = WDB_LRU_NONE;
-    r->next[f] = r->head;
-    if (r->head != WDB_LRU_NONE) r->prev[r->head] = f;
-    r->head = f;
-    if (r->tail == WDB_LRU_NONE) r->tail = f;
-    r->size++;
+static void *lru_create(size_t nframes) {
+    lru *r = calloc(1, sizeof(*r));
+    if (!r) return NULL;
+    pthread_mutex_init(&r->mu, NULL);
+    r->prev = malloc(nframes * sizeof(*r->prev));
+    r->next = malloc(nframes * sizeof(*r->next));
+    if (!r->prev || !r->next) {
+        lru_destroy(r);
+        return NULL;
+    }
+    for (uint32_t f = 0; f < nframes; f++) {
+        r->prev[f] = f ? f - 1 : WDB_NO_FRAME;
+        r->next[f] = f + 1 < nframes ? f + 1 : WDB_NO_FRAME;
+    }
+    r->tail = (uint32_t)nframes - 1;
+    return r;
 }
 
-void wdb_lru_remove(wdb_lru *r, uint32_t f) {
-    if (f >= r->capacity || !r->present[f]) return;
-    if (r->prev[f] != WDB_LRU_NONE) r->next[r->prev[f]] = r->next[f];
-    else r->head = r->next[f];
-    if (r->next[f] != WDB_LRU_NONE) r->prev[r->next[f]] = r->prev[f];
-    else r->tail = r->prev[f];
-    r->present[f] = 0;
-    r->size--;
+static void lru_use(void *arg, uint32_t f) {
+    lru *r = arg;
+    pthread_mutex_lock(&r->mu);
+    if (r->head != f) {
+        r->next[r->prev[f]] = r->next[f];
+        if (r->next[f] != WDB_NO_FRAME) r->prev[r->next[f]] = r->prev[f];
+        else r->tail = r->prev[f];
+        r->prev[f] = WDB_NO_FRAME;
+        r->next[f] = r->head;
+        r->prev[r->head] = f;
+        r->head = f;
+    }
+    pthread_mutex_unlock(&r->mu);
 }
 
-uint32_t wdb_lru_victim(wdb_lru *r) {
+static uint32_t lru_victim(void *arg, wdb_take_fn take, void *ctx) {
+    lru *r = arg;
+    pthread_mutex_lock(&r->mu);
     uint32_t f = r->tail;
-    if (f != WDB_LRU_NONE) wdb_lru_remove(r, f);
+    while (f != WDB_NO_FRAME && !take(ctx, f)) f = r->prev[f];
+    pthread_mutex_unlock(&r->mu);
     return f;
 }
+
+const wdb_replacer wdb_replacer_lru = {
+    "LRU", lru_create, lru_destroy, lru_use, lru_use, lru_victim,
+};

@@ -47,10 +47,17 @@ typedef struct bench_engine {
      * enough. *applied is 1 if moved, 0 if a had too little. a != b. */
     int (*transfer)(void *conn, const void *a, const void *b, size_t klen, int64_t amount,
                     int *applied);
+
+    /* Commits with changes, and syncs of the log, since open. NULL if the engine
+     * does not tell. */
+    void (*counters)(void *db, uint64_t *commits, uint64_t *syncs);
 } bench_engine;
 
 extern const bench_engine bench_engine_sqlite;
 extern const bench_engine bench_engine_leveldb;
 extern const bench_engine bench_engine_walrus;
+/* walrusdb with one thing changed, to see what it is worth */
+extern const bench_engine bench_engine_walrus_nogroup;
+extern const bench_engine bench_engine_walrus_lru;
 
 #endif

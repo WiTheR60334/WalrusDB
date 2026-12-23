@@ -205,7 +205,8 @@ static int complain(const char *what) {
 
 static wdb_options random_options(uint64_t *r) {
     return (wdb_options){ .cache_pages = 64u << rnd(r, 5), .lock_timeout_ms = 50,
-                          .checkpoint_mb = 1 };
+                          .checkpoint_mb = 1, .group_commit = rnd(r, 4) ? 1 : -1,
+                          .cache_policy = rnd(r, 4) ? WDB_CACHE_CLOCK : WDB_CACHE_LRU };
 }
 
 /* Compare the database with what was reported. */

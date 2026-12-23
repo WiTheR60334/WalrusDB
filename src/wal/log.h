@@ -9,7 +9,13 @@
  * accepted as a segment.)
  *
  * Appending copies the record into memory. It becomes durable when wdb_log_flush
- * writes and syncs it. Threads that flush at the same time share one sync.
+ * writes and syncs it.
+ *
+ * Group commit: threads that flush at the same time share one sync. One of them
+ * leads: it syncs for all while the others sleep, and those who come too late for
+ * that sync wait for the next. Before syncing, the leader gives the threads it
+ * served last time a moment to come back, never longer than half a sync or 1 ms.
+ * A thread on its own is never made to wait.
  *
  * Failures: a failed sync stops the process (wdb_sync_or_die). A failed write
  * stops the log: from then on nothing can be made durable, so every flush and
@@ -65,6 +71,11 @@ uint64_t wdb_log_append(wdb_log *log, wdb_logrec *rec);
  * if the log has stopped, or if it had too much in memory and could not write
  * it out. */
 int wdb_log_reserve(wdb_log *log);
+
+/* Turn group commit on (the default) or off. When it is off, every flush of a
+ * record that was not durable at the time of the call does a sync of its own. Set
+ * it before other threads use the log. */
+void wdb_log_set_group_commit(wdb_log *log, int on);
 
 /* Make the log durable up to and including the record at lsn. */
 int wdb_log_flush(wdb_log *log, uint64_t lsn);

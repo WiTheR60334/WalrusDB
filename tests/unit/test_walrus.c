@@ -184,10 +184,9 @@ static void *thread_main(void *arg) {
     return NULL;
 }
 
-static void test_shared_handle(void) {
-    const char *dir = db_dir("threads");
+static void share(const char *dir, const wdb_options *opt) {
     wdb *db;
-    CHECK(wdb_open(dir, &(wdb_options){ .cache_pages = 64 }, &db) == WDB_OK);
+    CHECK(wdb_open(dir, opt, &db) == WDB_OK);
     pthread_t th[8];
     struct task task[8];
     for (int i = 0; i < 8; i++) {
@@ -198,11 +197,39 @@ static void test_shared_handle(void) {
         pthread_join(th[i], NULL);
         CHECK(task[i].errors == 0);
     }
+    wdb_stats s;
+    CHECK(wdb_get_stats(db, &s) == WDB_OK && s.commits >= 8 * 1000);
+    if (opt->group_commit >= 0) CHECK(s.log_syncs < s.commits);
+    else CHECK(s.log_syncs > s.commits / 2); /* nearly all, but for close calls */
     CHECK(wdb_close(db) == WDB_OK);
     CHECK(wdb_open(dir, NULL, &db) == WDB_OK);
     wdb_tree_info t;
     CHECK(wdb_check(db, &t) == WDB_OK && t.keys == 8 * 1000);
     CHECK(wdb_close(db) == WDB_OK);
+}
+
+static void test_shared_handle(void) {
+    share(db_dir("threads"), &(wdb_options){ .cache_pages = 64 });
+    share(db_dir("threads2"), &(wdb_options){ .cache_pages = 64, .group_commit = -1,
+                                              .cache_policy = WDB_CACHE_LRU });
+}
+
+/* A thread on its own needs a sync for every commit, with or without group
+ * commit. A read needs none. */
+static void test_one_sync_per_commit(void) {
+    for (int group = -1; group <= 1; group++) {
+        wdb *db;
+        wdb_stats a, b;
+        CHECK(wdb_open(db_dir("syncs"), &(wdb_options){ .group_commit = group }, &db) == WDB_OK);
+        CHECK(wdb_get_stats(db, &a) == WDB_OK);
+        for (int i = 0; i < 20; i++) {
+            const char *v = i % 2 ? "x" : "y";
+            CHECK(put(db, "k", v) == WDB_OK && has(db, "k", v));
+        }
+        CHECK(wdb_get_stats(db, &b) == WDB_OK);
+        CHECK(b.commits - a.commits == 20 && b.log_syncs - a.log_syncs == 20);
+        CHECK(wdb_close(db) == WDB_OK);
+    }
 }
 
 int main(void) {
@@ -215,6 +242,7 @@ int main(void) {
     RUN(test_scan_stats_and_check);
     RUN(test_damage_is_reported);
     RUN(test_shared_handle);
+    RUN(test_one_sync_per_commit);
 
     char cmd[300];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", tmpdir);

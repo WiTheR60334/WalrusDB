@@ -57,7 +57,13 @@ typedef struct {
     unsigned checkpoint_mb; /* bring the data file up to date after this much log; default 16.
                              * Less makes opening after a crash faster and the log smaller,
                              * more makes writing faster */
+    int group_commit; /* 1 (default): threads that commit at the same time share one sync
+                       * of the log. -1: every commit does its own */
+    int cache_policy; /* which page makes room for another: WDB_CACHE_CLOCK (default) or _LRU */
 } wdb_options;
+
+#define WDB_CACHE_CLOCK 0 /* reads that find their pages in the cache do not wait for each other */
+#define WDB_CACHE_LRU   1 /* the page used longest ago; there to compare with */
 
 /* Open the database in directory dir, creating both if needed (but not dir's
  * parents), and recover it if it was not closed. opt may be NULL. Only one handle

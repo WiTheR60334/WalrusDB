@@ -20,7 +20,8 @@ BUILD   ?= build
 # Engine sources. Each stage adds its layer here (storage, buffer, btree, txn, wal).
 ENGINE_SRC := src/common/io.c src/common/failpoint.c \
               src/storage/crc32.c src/storage/disk.c \
-              src/buffer/replacer_lru.c src/buffer/bufpool.c \
+              src/buffer/replacer_lru.c src/buffer/replacer_clock.c \
+              src/buffer/bufpool.c \
               src/btree/node.c src/btree/btree.c src/btree/btree_check.c \
               src/btree/btree_dump.c src/wal/logrec.c src/wal/log.c src/wal/recovery.c \
               src/txn/lockmgr.c src/txn/txn.c src/walrus.c

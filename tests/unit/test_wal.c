@@ -7,13 +7,26 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static char tmpdir[] = "/tmp/walrus-test-wal-XXXXXX";
+
+/* Takes the place of the C library's, so that a test can hold a sync up. */
+static atomic_int hold_syncs, syncs_begun;
+
+static void nap(void) { nanosleep(&(struct timespec){ .tv_nsec = 1000000 }, NULL); }
+
+int fdatasync(int fd) {
+    atomic_fetch_add(&syncs_begun, 1);
+    while (atomic_load(&hold_syncs)) nap();
+    return fsync(fd);
+}
 
 static const char *file(const char *name) {
     static char path[256];
@@ -70,7 +83,7 @@ static int same_page(const unsigned char *a, const unsigned char *b) {
 static void test_diff_redo_undo(void) {
     unsigned char before[WDB_PAGE_SIZE], after[WDB_PAGE_SIZE], work[WDB_PAGE_SIZE];
     static unsigned char ranges[WDB_LOGREC_MAX], comp[WDB_LOGREC_MAX];
-    int redo = 1, undo = 1, clr_undo = 1, whole = 1, sizes = 1, stamps = 1;
+    int redo = 1, undo = 1, clr_undo = 1, whole = 1, sizes = 1, stamps = 1, tight = 1;
     for (int round = 0; round < 3000; round++) {
         for (unsigned i = 0; i < WDB_PAGE_SIZE; i++) before[i] = (unsigned char)rnd(4);
         memcpy(after, before, WDB_PAGE_SIZE);
@@ -86,7 +99,11 @@ static void test_diff_redo_undo(void) {
         sizes &= wdb_logrec_size(&rec) <= WDB_LOGREC_MAX;
         wdb_logrange r;
         for (size_t pos = 0; wdb_logrec_next(&rec, &pos, &r);)
-            stamps &= (r.off >= 4 && r.off + r.len <= 8) || r.off >= 20;
+        {
+            unsigned last = r.off + r.len - 1;
+            stamps &= (r.off >= 4 && last < 8) || r.off >= 20;
+            tight &= before[r.off] != after[r.off] && before[last] != after[last];
+        }
 
         memcpy(work, before, WDB_PAGE_SIZE);
         apply(&rec, work, 0);
@@ -111,6 +128,7 @@ static void test_diff_redo_undo(void) {
     CHECK(whole);
     CHECK(sizes);
     CHECK(stamps);
+    CHECK(tight);
 
     /* a small change makes a small record */
     memcpy(after, before, WDB_PAGE_SIZE);
@@ -253,12 +271,20 @@ static void test_torn_tail(void) {
 
     int fd = open(segment("t", 32), O_RDWR);
     unsigned char saved[1000];
-    CHECK(pread(fd, saved, sizeof(saved), 0) == (ssize_t)end);
-    int cut_ok = 1, flip_ok = 1, removed = 1;
+    CHECK(pread(fd, saved, (size_t)end, 0) == (ssize_t)end);
+    static const unsigned char zeros[1000];
+    int cut_ok = 1, zero_ok = 1, flip_ok = 1, removed = 1;
     for (uint64_t at = last; at < end; at++) {
         CHECK(ftruncate(fd, (off_t)at) == 0);
         cut_ok &= wdb_log_open(file("t"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending &&
                   wdb_log_end(log) == last && is(log, first, 1);
+        wdb_log_close(log);
+        removed &= size_of(segment("t", 32)) == (off_t)last;
+
+        CHECK(pwrite(fd, saved, (size_t)at, 0) == (ssize_t)at);
+        CHECK(pwrite(fd, zeros, sizeof(zeros), (off_t)at) == sizeof(zeros));
+        zero_ok &= wdb_log_open(file("t"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending &&
+                   wdb_log_end(log) == last && is(log, first, 1);
         wdb_log_close(log);
         removed &= size_of(segment("t", 32)) == (off_t)last;
 
@@ -271,6 +297,7 @@ static void test_torn_tail(void) {
         CHECK(pwrite(fd, saved, end, 0) == (ssize_t)end);
     }
     CHECK(cut_ok);
+    CHECK(zero_ok);
     CHECK(flip_ok);
     CHECK(removed); /* or it could end up behind a new record */
 
@@ -494,6 +521,119 @@ static void test_threads(void) {
     wdb_log_close(log);
 }
 
+/* ---------- group commit ---------- */
+
+struct committer {
+    wdb_log *log;
+    pthread_t th;
+    uint64_t lsn;
+    int rc;
+    atomic_int appended, done;
+};
+
+static void *commit_one(void *arg) {
+    struct committer *c = arg;
+    c->lsn = add(c->log, 7, 50);
+    atomic_store(&c->appended, 1);
+    c->rc = wdb_log_flush(c->log, c->lsn);
+    atomic_store(&c->done, 1);
+    return NULL;
+}
+
+#define LATE 5
+
+/* One thread is in the middle of a sync, and LATE others have appended a record
+ * since and want it durable. Returns how many syncs they needed. */
+static int late_committers(wdb_log *log, int stop, int *early, int *rcs) {
+    struct committer first = { .log = log }, late[LATE];
+    int before = atomic_load(&syncs_begun);
+    atomic_store(&hold_syncs, 1);
+    CHECK(pthread_create(&first.th, NULL, commit_one, &first) == 0);
+    while (atomic_load(&syncs_begun) == before) nap();
+    for (int i = 0; i < LATE; i++) {
+        late[i] = (struct committer){ .log = log };
+        CHECK(pthread_create(&late[i].th, NULL, commit_one, &late[i]) == 0);
+    }
+    for (int i = 0; i < LATE; i++)
+        while (!atomic_load(&late[i].appended)) nap();
+    for (int i = 0; i < 200; i++) nap(); /* until they all wait */
+    *early = atomic_load(&first.done);
+    for (int i = 0; i < LATE; i++) *early += atomic_load(&late[i].done);
+    *early += wdb_log_is_durable(log, first.lsn);
+    if (stop) wdb_log_stop(log);
+    atomic_store(&hold_syncs, 0);
+    pthread_join(first.th, NULL);
+    CHECK(first.rc == WDB_LOG_OK);
+    *rcs = 0;
+    for (int i = 0; i < LATE; i++) {
+        pthread_join(late[i].th, NULL);
+        *rcs += late[i].rc == (stop ? WDB_LOG_IO : WDB_LOG_OK) &&
+                wdb_log_is_durable(log, late[i].lsn) == !stop;
+    }
+    return atomic_load(&syncs_begun) - before - 1;
+}
+
+static void test_group_commit(void) {
+    wdb_log *log;
+    int pending, early, rcs;
+    CHECK(wdb_log_open(file("g"), BIG, 0, &log, &pending) == WDB_LOG_OK);
+    /* The sync under way began before their records were written, so it does not
+     * count for them, but one more is enough for all. */
+    CHECK(late_committers(log, 0, &early, &rcs) == 1);
+    CHECK(early == 0);
+    CHECK(rcs == LATE);
+
+    wdb_log_set_group_commit(log, 0);
+    CHECK(late_committers(log, 0, &early, &rcs) == LATE);
+    CHECK(early == 0);
+    CHECK(rcs == LATE);
+
+    /* a thread on its own gets its own sync, and all of them are counted */
+    wdb_log_set_group_commit(log, 1);
+    wdb_log_stats s, t;
+    wdb_log_get_stats(log, &s);
+    for (int i = 0; i < 20; i++) CHECK(wdb_log_flush(log, add(log, 1, 50)) == WDB_LOG_OK);
+    wdb_log_get_stats(log, &t);
+    CHECK(t.syncs == s.syncs + 20);
+
+    /* if the log stops, everyone waiting is told */
+    CHECK(late_committers(log, 1, &early, &rcs) == 0);
+    CHECK(early == 0);
+    CHECK(rcs == LATE);
+    wdb_log_close(log);
+}
+
+/* Small writes leave zeros behind the log's end. They are not part of it. */
+static void test_room_for_more(void) {
+    wdb_log *log;
+    int pending;
+    CHECK(wdb_log_open(file("room"), BIG, 0, &log, &pending) == WDB_LOG_OK);
+    const char *path = segment("room", WDB_LOG_FILE_HEADER);
+    uint64_t lsn[2000];
+    off_t size = 0;
+    int grown = 0;
+    for (int i = 0; i < 2000; i++) {
+        lsn[i] = add(log, (uint64_t)i, 200);
+        if (wdb_log_flush(log, lsn[i]) != WDB_LOG_OK) break;
+        off_t now = size_of(path);
+        grown += now != size;
+        size = now;
+    }
+    uint64_t end = wdb_log_end(log);
+    CHECK((uint64_t)size > end && grown > 1 && grown < 10);
+    wdb_log_close(log);
+    CHECK(wdb_log_open(file("room"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending);
+    CHECK(wdb_log_end(log) == end && (uint64_t)size_of(path) == end); /* cut off again */
+    uint64_t more = add(log, 5, 200);
+    CHECK(more == end && wdb_log_flush(log, more) == WDB_LOG_OK);
+    int ok = 1;
+    for (int i = 0; i < 2000; i++) ok &= is(log, lsn[i], (uint64_t)i);
+    CHECK(ok && is(log, more, 5));
+    CHECK(wdb_log_reset(log) == WDB_LOG_OK);
+    CHECK(size_of(segment("room", wdb_log_end(log))) == WDB_LOG_FILE_HEADER);
+    wdb_log_close(log);
+}
+
 int main(void) {
     if (!mkdtemp(tmpdir)) {
         perror("mkdtemp");
@@ -507,6 +647,8 @@ int main(void) {
     RUN(test_reset);
     RUN(test_write_failure_stops_the_log);
     RUN(test_threads);
+    RUN(test_group_commit);
+    RUN(test_room_for_more);
 
     char cmd[300];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", tmpdir);

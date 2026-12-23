@@ -24,23 +24,47 @@ static int is_stamp(wdb_pgno page, unsigned i) {
     return i < WDB_PG_ID + 4 || (i >= WDB_PG_LSN && i < WDB_PG_CHECKSUM + 4);
 }
 
+#define NO_STAMP_FROM 64
+
+static int has_zero_byte(uint64_t v) {
+    return ((v - 0x0101010101010101u) & ~v & 0x8080808080808080u) != 0;
+}
+
+/* The two pages' next 8 bytes, 0 where they are equal. */
+static uint64_t differing(const unsigned char *before, const unsigned char *after, unsigned i) {
+    uint64_t b, a;
+    memcpy(&b, before + i, 8);
+    memcpy(&a, after + i, 8);
+    return b ^ a;
+}
+
+/* Skip equal bytes from i on, many at a time, but maybe not the last few. */
+static unsigned skip_equal(const unsigned char *before, const unsigned char *after, unsigned i) {
+    while (i + 128 <= WDB_PAGE_SIZE && memcmp(before + i, after + i, 128) == 0) i += 128;
+    while (i + 8 <= WDB_PAGE_SIZE && !differing(before, after, i)) i += 8;
+    return i;
+}
+
 void wdb_logrec_diff(wdb_logrec *rec, const unsigned char *before, const unsigned char *after,
                      int whole, unsigned char *out) {
     size_t n = 0;
     unsigned ranges = 0, i = 0;
-    while (i < WDB_PAGE_SIZE) {
-        /* skip equal bytes, eight at a time where possible */
-        if (!whole && i + 8 <= WDB_PAGE_SIZE && memcmp(before + i, after + i, 8) == 0) {
-            i += 8;
-            continue;
-        }
+    for (;;) {
+        if (!whole) i = skip_equal(before, after, i);
+        if (i >= WDB_PAGE_SIZE) break;
         if (is_stamp(rec->page, i) || (!whole && before[i] == after[i])) {
             i++;
             continue;
         }
         unsigned start = i, last = i; /* last byte known to belong to the range */
-        for (i++; i < WDB_PAGE_SIZE && i - last <= WDB_LOGREC_GAP && !is_stamp(rec->page, i); i++)
+        for (i++; i < WDB_PAGE_SIZE && i - last <= WDB_LOGREC_GAP && !is_stamp(rec->page, i); i++) {
+            /* past the stamps, eight at a time if all eight belong to it */
+            for (; i >= NO_STAMP_FROM && i + 8 <= WDB_PAGE_SIZE &&
+                   (whole || !has_zero_byte(differing(before, after, i))); i += 8)
+                last = i + 7;
+            if (i == WDB_PAGE_SIZE) break;
             if (whole || before[i] != after[i]) last = i;
+        }
         n += put_range(out + n, before, after, start, last - start + 1);
         ranges++;
         i = last + 1;
