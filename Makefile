@@ -39,7 +39,7 @@ CRASH_BIN  := $(BUILD)/walrus-crash
 CRASH_RUNS ?= 100
 
 BENCH_SRC  := bench/walrus-bench.c bench/adapter_sqlite.c bench/adapter_leveldb.c \
-              bench/adapter_walrus.c
+              bench/adapter_walrus.c bench/syncs.c
 BENCH_OBJ  := $(BENCH_SRC:%.c=$(BUILD)/%.o)
 BENCH_BIN  := $(BUILD)/walrus-bench
 BENCH_LIBS := -lsqlite3 -lleveldb

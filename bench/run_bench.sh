@@ -1,32 +1,34 @@
 #!/usr/bin/env bash
-# Runs every walrus-bench workload against every engine and writes one CSV,
-# plus a text file describing the machine, to bench/results/.
+# The whole benchmark: runs every experiment on every engine, then writes the
+# numbers, the charts and a page of tables to bench/results/<label>-<date>/.
 #
-#   bench/run_bench.sh                 # defaults below
-#   KEYS=1000000 OPS=50000 THREADS="1 8 32" bench/run_bench.sh
-#   LABEL=laptop DIR=/mnt/ssd bench/run_bench.sh
+#   LABEL=laptop bench/run_bench.sh             # all of it, half an hour or more
+#   QUICK=1 bench/run_bench.sh                  # the same in small, a few minutes
+#   DIR=/mnt/ssd/tmp bench/run_bench.sh         # on another disk
+#   EXPERIMENTS="threads recovery" bench/run_bench.sh   # only some of them
 #
-# DIR must be on the disk you want to measure: fsync cost is what dominates
-# durable writes, and a tmpfs /tmp makes fsync free.
+# Every experiment starts from the same setting and changes one thing. DIR must be
+# on the disk you want to measure: what a sync costs decides how fast durable
+# writes are, and on a tmpfs it costs nothing.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-KEYS=${KEYS:-100000}
-OPS=${OPS:-10000}
-RUNS=${RUNS:-3}
-THREADS=${THREADS:-"1 4"}
-ENGINES=${ENGINES:-"all walrusdb-nogroup"}
-CACHE_MB=${CACHE_MB:-16}
-VALUE_SIZE=${VALUE_SIZE:-100}
+LABEL=${LABEL:-local}
 DIR=${DIR:-build/bench-data}
-LABEL=${LABEL:-baseline-$(uname -n | tr -c "A-Za-z0-9\n-" _)}
+RUNS=${RUNS:-3}
+EXPERIMENTS=${EXPERIMENTS:-"main threads slowdisk cache size recovery"}
+if [ -n "${QUICK:-}" ]; then
+    KEYS=100000 OPS=5000 SLOW_OPS=1000 THREADS="1 4 16" SIZES="10000 100000"
+    UPDATES="10000 50000" CACHES="1 16"
+else
+    KEYS=1000000 OPS=50000 SLOW_OPS=5000 THREADS="1 2 4 8 16 32" SIZES="100000 1000000 10000000"
+    UPDATES="60000 250000 1000000" CACHES="1 16 160"
+fi
 
 make -s build/walrus-bench
-mkdir -p bench/results "$DIR"
-
-stamp=$(date +%Y-%m-%d)
-csv="bench/results/${LABEL}-${stamp}.csv"
-info="bench/results/${LABEL}-${stamp}.machine.txt"
+out="bench/results/${LABEL}-$(date +%Y-%m-%d)"
+mkdir -p "$out" "$DIR"
+csv="$out/results.csv"
 rm -f "$csv"
 
 {
@@ -35,20 +37,57 @@ rm -f "$csv"
     echo "cpu:         $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
     echo "cores:       $(nproc)"
     echo "memory:      $(awk '/MemTotal/ {printf "%.1f GiB", $2/1048576}' /proc/meminfo)"
-    echo "data dir:    $DIR"
     echo "filesystem:  $(df -T "$DIR" | awk 'NR==2 {print $2 " on " $1}')"
-    echo "engines:     $(build/walrus-bench --version)"
+    echo "engines:     $(build/walrus-bench --version), walrusdb $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
     echo "compiler:    $(${CC:-cc} --version | head -1)"
-    echo "settings:    keys=$KEYS ops=$OPS runs=$RUNS threads=[$THREADS] cache_mb=$CACHE_MB value_size=$VALUE_SIZE"
-} > "$info"
-cat "$info"
+    echo "settings:    keys=$KEYS ops=$OPS runs=$RUNS threads=4 cache_mb=16 value_size=100 unless the experiment says otherwise"
+} > "$out/machine.txt"
+cat "$out/machine.txt"
 
-for t in $THREADS; do
-    for e in $ENGINES; do
-        build/walrus-bench --keys "$KEYS" --ops "$OPS" --runs "$RUNS" --threads "$t" --engine "$e" \
-            --cache-mb "$CACHE_MB" --value-size "$VALUE_SIZE" --dir "$DIR" --csv "$csv"
+# bench <experiment> "<engines>" "<workloads>" [options that differ]
+bench() {
+    local name=$1 engines=$2 workloads=$3 e w
+    shift 3
+    for w in $workloads; do
+        for e in $engines; do
+            build/walrus-bench --experiment "$name" --engine "$e" --workload "$w" --keys "$KEYS" \
+                --ops "$OPS" --runs "$RUNS" --threads 4 --cache-mb 16 --value-size 100 \
+                --dir "$DIR" --csv "$csv" "$@" | grep median
+        done
     done
+}
+
+all="sqlite leveldb walrusdb"
+for x in $EXPERIMENTS; do
+    echo "== $x"
+    case $x in
+    main)
+        bench main "$all" "readheavy balanced scan transfer bulkload" ;;
+    threads)
+        for t in $THREADS; do
+            bench threads "$all walrusdb-nogroup" "readheavy balanced transfer" --threads "$t"
+        done ;;
+    slowdisk) # every sync takes 1 ms longer, about what an ordinary SSD needs
+        for t in $THREADS; do
+            bench slowdisk "$all walrusdb-nogroup" balanced --threads "$t" \
+                --sync-delay-us 1000 --ops "$SLOW_OPS"
+        done ;;
+    cache)
+        for c in $CACHES; do
+            bench cache "$all walrusdb-lru" readheavy --cache-mb "$c"
+        done ;;
+    size)
+        for n in $SIZES; do
+            bench size "$all" readheavy --keys "$n"
+        done ;;
+    recovery)
+        for u in $UPDATES; do
+            bench recovery "$all walrusdb-nockpt" recovery --ops "$u"
+        done ;;
+    *)
+        echo "unknown experiment $x" >&2
+        exit 2 ;;
+    esac
 done
 
-echo
-echo "wrote $csv and $info"
+python3 bench/plot.py "$out"

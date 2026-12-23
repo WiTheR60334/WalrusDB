@@ -90,8 +90,8 @@ src/
   wal/      log.c, logrec.c                        (stage 5, done)
             recovery.c                             (stage 6, done)
   walrus.c  glues the layers behind walrus.h
-tools/      walrus-shell, walrus-import, walrus-dump, walrus-check
-bench/      walrus-bench, adapters, run_bench.sh, plot.py, results/
+tools/      walrus-shell, walrus-import, walrus-check
+bench/      walrus-bench, adapters, syncs.c, run_bench.sh, plot.py, results/
 tests/      unit/, tools/, crash/
 ```
 
@@ -464,8 +464,9 @@ Each stage ends with a gate: its tests pass and it can be demoed.
    1,000 kills and 688 more during recovery, 2.6 million reported transactions,
    nothing lost (seed 2027), and 4 threads need 3.8 times fewer syncs per commit in
    the balanced workload, 16 threads 10 times fewer.
-8. **Benchmarks and write-up.** Full suite, charts, README results, recorded
-   crash demo.
+8. **Benchmarks and write-up** (done). Full suite, charts, README results, recorded
+   crash demo. *Gate:* every number in the README comes from a command anyone can run:
+   `bench/run_bench.sh` for the results, `walrus-crash --runs 1000` for the crash test.
 
 Stretch: logical undo (to drop page locks), latch crabbing, page merges, overflow pages, MVCC, multiple trees per
 file, an epoll TCP server reusing the banking project's `net.c`.
@@ -474,9 +475,18 @@ file, an epoll TCP server reusing the banking project's `net.c`.
 
 Same durability promise for every engine: a commit is on disk when the call
 returns. Workloads: read-heavy (95/5), balanced (50/50), scans of 10 to 100
-keys, two-key transfers, bulk load (sorted then random), and later recovery
-time. Vary one knob at a time: data size, cache size, threads, group commit.
-Report the median of three runs with p50/p99, ops/s, machine and disk.
+keys, two-key transfers, bulk load (sorted then random), and the time to open again after
+a crash. One knob varies at a time: data size, cache size, threads, group commit,
+checkpoints. Reported are the median of three runs with p50/p99, ops/s, machine and
+disk.
+
+`bench/run_bench.sh` runs all of it and `bench/plot.py` turns the CSV into charts,
+tables and the results section of the README, so none of those is typed by hand.
+
+`bench/syncs.c` stands in for `fsync` and `fdatasync` in the whole benchmark program,
+so it sees the syncs of all three engines alike. It counts them, and it can make each
+take longer (`--sync-delay-us`), because the disk of a cloud VM may answer in 50 µs
+where a laptop SSD needs 1 ms.
 
 ## Crash testing
 

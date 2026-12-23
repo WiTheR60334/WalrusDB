@@ -24,7 +24,7 @@ typedef struct bench_engine {
     const char *setup; /* one line describing the durability settings */
     int durable;       /* 1 = keeps the promise above */
 
-    /* Create a fresh database in dir (the directory exists and is empty). */
+    /* Open the database in dir, which exists, or create one if it is empty. */
     int (*open)(const char *dir, const bench_config *cfg, void **db);
     void (*close)(void *db);
 
@@ -48,9 +48,9 @@ typedef struct bench_engine {
     int (*transfer)(void *conn, const void *a, const void *b, size_t klen, int64_t amount,
                     int *applied);
 
-    /* Commits with changes, and syncs of the log, since open. NULL if the engine
-     * does not tell. */
-    void (*counters)(void *db, uint64_t *commits, uint64_t *syncs);
+    /* Bytes of log that open had to read to recover. NULL if the engine does not
+     * tell. */
+    uint64_t (*recovered)(void *db);
 } bench_engine;
 
 extern const bench_engine bench_engine_sqlite;
@@ -59,5 +59,6 @@ extern const bench_engine bench_engine_walrus;
 /* walrusdb with one thing changed, to see what it is worth */
 extern const bench_engine bench_engine_walrus_nogroup;
 extern const bench_engine bench_engine_walrus_lru;
+extern const bench_engine bench_engine_walrus_nockpt;
 
 #endif

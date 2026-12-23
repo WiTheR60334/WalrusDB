@@ -8,22 +8,7 @@ WAL, the write-ahead log at its heart.
 The low-level I/O, sync-failure and failpoint code grew out of my
 [online banking management system](https://github.com/WiTheR60334/online-banking-management-system).
 
-## Status
-
-| Stage | What | State |
-|---|---|---|
-| 0 | Groundwork: build, CI, sanitizers, I/O helpers, failpoints, benchmark harness | done |
-| 1 | Disk manager: pages, file header, free list, CRC32 | done |
-| 2 | Buffer pool: pins, LRU eviction, page latches | done |
-| 3 | B+tree: slotted pages, splits, ordered scans, invariant checker | done |
-| 4 | Public API, `walrus-shell`, `walrus-import` (first demo) | done |
-| 5 | Write-ahead log, transactions, key locks | done |
-| 6 | ARIES recovery, checkpoints, `kill -9` test | done |
-| 7 | Group commit, CLOCK eviction, tuning | done |
-| 8 | Benchmarks and write-up | next |
-
-The full plan, with formats and gates for every stage, is in
-[docs/DESIGN.md](docs/DESIGN.md).
+![Recording: a transaction is cut off by kill -9 and rolled back, then 50 random kills under load](docs/demo/crash-demo.gif)
 
 **Crash-safe.** A committed change is in the write-ahead log on disk before the
 call returns. If the process dies at any moment, the next open repeats what the
@@ -33,6 +18,87 @@ data file lacks and undoes what was not committed. `walrus-crash` has killed it
 What that does not prove is a power failure, where the disk can lose more than the
 process had in memory. The engine syncs everything a commit depends on, but a
 4 KB page torn in half by the power going out is detected, not repaired.
+
+## Results
+
+Against SQLite and LevelDB, with every engine making the same promise: a write is on
+disk when the call returns. Measured on a 4-core cloud VM with 1 million keys, 100-byte
+values and a 16 MB cache. [All results](bench/results/cloud-vm-2026-12-23/results.md)
+also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
+
+One command measures all of it again: `bench/run_bench.sh`. The tables and charts below
+come straight from its output.
+
+<!-- results: written by bench/plot.py --readme, do not edit by hand -->
+
+### Throughput by workload
+
+![Throughput by workload](bench/results/cloud-vm-2026-12-23/throughput.svg)
+
+Operations per second, then 99th percentile latency. The fastest is in bold, with any within 5% of it. Bulk loads: rows per second, and latency of a batch of 10,000. 4 threads, except for bulk loads, which have one.
+
+| Workload | SQLite | LevelDB | walrusdb |
+|---|---|---|---|
+| Read-heavy | 80.9K, 198 µs | **193K**, 381 µs | 162K, 418 µs |
+| Balanced | 20.6K, 220 µs | **29.2K**, 834 µs | **29.7K**, 566 µs |
+| Scans | 49.6K, 313 µs | **147K**, 345 µs | 104K, 445 µs |
+| Transfers | 13.2K, 221 µs | 14.2K, 817 µs | **15.9K**, 687 µs |
+| Bulk load, sorted | 822K, 16.8 ms | **1.7M**, 6.8 ms | 384K, 40.9 ms |
+| Bulk load, random | 62.2K, 243 ms | **816K**, 59.8 ms | 90K, 199 ms |
+
+### Group commit
+
+![Group commit](bench/results/cloud-vm-2026-12-23/group-commit.svg)
+
+Operations per second, then 99th percentile latency. On the slower disk every sync takes 1 ms longer.
+
+| Threads | This disk, off | on | Slower disk, off | on | Commits per sync |
+|---|---|---|---|---|---|
+| 1 | 27.3K, 175 µs | 27.4K, 167 µs | 1.4K, 1.9 ms | 1.4K, 1.8 ms | 1.0 |
+| 2 | 28.5K, 311 µs | 27.5K, 308 µs | 1.4K, 18.7 ms | 2.6K, 1.9 ms | 2.0 |
+| 4 | 29.5K, 1.0 ms | 32.2K, 441 µs | 1.4K, 25.8 ms | 4.8K, 2.1 ms | 3.8 |
+| 8 | 26.7K, 3.1 ms | 41.2K, 820 µs | 1.4K, 113 ms | 8.5K, 2.3 ms | 7.4 |
+| 16 | 29.1K, 4.9 ms | 53.8K, 1.5 ms | 1.4K, 247 ms | 12.6K, 4.4 ms | 13.1 |
+| 32 | 24.8K, 15.8 ms | 58.1K, 3.1 ms | 1.4K, 598 ms | 19.2K, 6.1 ms | 21.9 |
+
+### Recovery
+
+![Recovery](bench/results/cloud-vm-2026-12-23/recovery.svg)
+
+| Updates before the crash | walrusdb (log to read) | without checkpoints | SQLite | LevelDB |
+|---|---|---|---|---|
+| 60K | 192 ms (14 MB) | 184 ms (14 MB) | 1.7 ms | 36 ms |
+| 250K | 182 ms (12 MB) | 507 ms (60 MB) | 1.8 ms | 33 ms |
+| 1M | 62 ms (1 MB) | 1.7 s (241 MB) | 1.8 ms | 16 ms |
+
+<!-- end of results -->
+
+### What the numbers say
+
+**Where walrusdb does well.** With 1 to 4 threads it is the fastest at transfers, and at
+least level with LevelDB when half of the operations are durable writes. The slower the
+disk, the more group commit matters: threads that commit at the same time share one
+sync instead of queueing for their own.
+
+**Where it loses, and why.**
+
+- **Bulk loads.** LevelDB is 4 to 9 times faster. It appends new data to files and sorts
+  them later, while a B+tree changes pages in place, and walrusdb also logs the old
+  bytes of each change so that it can undo it. SQLite beats it on sorted keys too.
+- **Reads that miss the cache.** LevelDB is ahead in the read-heavy and scan workloads
+  with a 16 MB cache. With 160 MB the two are level.
+- **Many threads.** LevelDB keeps gaining up to 32 threads. In walrusdb, writers share
+  one lock on the tree, and a transaction keeps its pages locked until it commits, so
+  transfers get slower beyond 16 threads.
+- **Opening after a crash.** SQLite and LevelDB are ready sooner. Checkpoints keep
+  walrusdb at 0.2 seconds or less here, however long it ran before. How much log is left
+  to read depends on how soon after a checkpoint the crash comes.
+
+**How far to trust them.** The same read-heavy setup appears in four parts of the suite,
+and its results differ by up to 30%, so small gaps mean little. This VM's disk syncs in
+about 50 µs. Laptop SSDs often need closer to a millisecond, which is what the "slower
+disk" runs imitate. All data fits in the memory of the machine, so none of this shows
+reads from a slow disk. SQLite gets a cache per connection, so it has more in total.
 
 ## Build
 
@@ -119,26 +185,6 @@ else wdb_abort(t);                    /* WDB_LOCK_TIMEOUT: abort and try again *
 wdb_close(db);
 ```
 
-## Group commit
-
-A commit waits for the disk. Threads that commit at the same time share that wait:
-one of them syncs the log for all. In the balanced workload (half reads, half
-writes, each write on disk when it returns), on a 4-core cloud VM with a fast disk:
-
-| Threads | Group commit off | On | Commits per sync |
-|---|---|---|---|
-| 1 | 33,914 ops/s, p99 0.2 ms | 30,061 ops/s, p99 0.2 ms | 1.0 |
-| 4 | 32,041 ops/s, p99 1.4 ms | 41,923 ops/s, p99 0.4 ms | 3.8 |
-| 16 | 32,114 ops/s, p99 5.9 ms | 64,168 ops/s, p99 1.0 ms | 10.1 |
-
-With one thread both do the same; the difference there is noise. The slower the
-disk, the more it helps. It is on by default. To see it on your own disk:
-
-```sh
-build/walrus-bench --engine walrusdb-nogroup --workload balanced --threads 16 --dir .
-build/walrus-bench --engine walrusdb --workload balanced --threads 16 --dir .
-```
-
 ## Crash test
 
 `build/walrus-crash --runs 1000` repeats this on one database:
@@ -161,7 +207,7 @@ set to the same promise: a write is on disk when the call returns.
 | SQLite | WAL journal, `synchronous=FULL`, one `WITHOUT ROWID` table `(key BLOB PRIMARY KEY, value BLOB)`, one connection per thread |
 | LevelDB | `WriteOptions.sync = true`, multi-key writes as a `WriteBatch`; transfers take striped application locks because LevelDB batches are atomic but not isolated |
 | walrusdb | `fdatasync` of the write-ahead log on every commit; transfers are transactions with key locks |
-| walrusdb-nogroup, walrusdb-lru | the same without group commit, or with LRU instead of CLOCK; only run by name |
+| walrusdb-nogroup, walrusdb-lru, walrusdb-nockpt | the same without group commit, with LRU instead of CLOCK, or without checkpoints; only run by name |
 
 | Workload | Mix |
 |---|---|
@@ -170,16 +216,19 @@ set to the same promise: a write is on disk when the call returns.
 | `scan` | 95% range scans of 10 to 100 keys, 5% put (YCSB E style) |
 | `transfer` | two-key read-modify-write; checks the total balance never changes |
 | `bulkload` | N sorted keys, then N random keys, in batches of 10,000 |
+| `recovery` | updates in batches of 100, then `kill -9`; measures the time to open the database and read a key |
 
 ```sh
 build/walrus-bench --help
-LABEL=laptop bench/run_bench.sh                # full suite → bench/results/
-KEYS=1000000 OPS=50000 THREADS="1 8 32" bench/run_bench.sh
+LABEL=laptop bench/run_bench.sh           # everything: numbers, tables and charts
+QUICK=1 LABEL=laptop bench/run_bench.sh   # the same with little data, in about 2 minutes
 ```
 
-Each workload reports ops/s, p50 and p99 latency, as the median of three runs.
-Run it with `DIR` on the disk you want to measure; fsync cost dominates durable
-writes.
+The full suite takes about 25 minutes and writes a folder to `bench/results/`. Every
+result is the median of three runs. Set `DIR` to a folder on the disk you want to
+measure, because the time a sync takes decides how fast durable writes are.
+`--sync-delay-us 1000` makes every sync of every engine take 1 ms longer, to see how
+they would do on a slower disk.
 
 ## Layout
 
@@ -193,7 +242,7 @@ src/btree/      node.c (one slotted page), btree.c (the tree), btree_check.c (in
 src/wal/        logrec.h (log record format), log.c (the write-ahead log), recovery.c
 src/txn/        txn.c (begin, commit, abort, checkpoints), lockmgr.c (key and page locks)
 tools/          walrus-shell, walrus-import, walrus-check
-bench/          walrus-bench and its adapters, run_bench.sh, results/
+bench/          walrus-bench and its adapters, run_bench.sh, plot.py, results/
 tests/          unit/, tools/ and crash/ (walrus-crash)
-docs/DESIGN.md  the plan, kept current
+docs/           DESIGN.md (the design and why), demo/ (the recording and its script)
 ```

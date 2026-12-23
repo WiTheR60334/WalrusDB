@@ -48,6 +48,12 @@ static int lru_open(const char *dir, const bench_config *cfg, void **out) {
                                          .cache_policy = WDB_CACHE_LRU }, out);
 }
 
+/* So much log between two checkpoints that none is ever made. */
+static int nockpt_open(const char *dir, const bench_config *cfg, void **out) {
+    return open_with(dir, (wdb_options){ .cache_pages = cfg->cache_mb * 256,
+                                         .checkpoint_mb = 1u << 20 }, out);
+}
+
 static void wal_close(void *db) {
     wal_db *d = db;
     (void)check("close", wdb_close(d->db));
@@ -138,11 +144,10 @@ static int wal_transfer(void *conn, const void *a, const void *b, size_t klen, i
     return check("transfer", rc);
 }
 
-static void wal_counters(void *db, uint64_t *commits, uint64_t *syncs) {
+static uint64_t wal_recovered(void *db) {
     wdb_stats s;
     (void)wdb_get_stats(((wal_db *)db)->db, &s);
-    *commits = s.commits;
-    *syncs = s.log_syncs;
+    return s.recovered_bytes;
 }
 
 #define SETUP "fdatasync of the write-ahead log on every commit, transactions with key locks"
@@ -151,7 +156,7 @@ static void wal_counters(void *db, uint64_t *commits, uint64_t *syncs) {
         .name = name_, .setup = setup_, .durable = 1, .open = open_, .close = wal_close,         \
         .thread_open = wal_thread_open, .thread_close = wal_thread_close, .get = wal_get,        \
         .put = wal_put, .put_batch = wal_put_batch, .scan = wal_scan, .transfer = wal_transfer,  \
-        .counters = wal_counters,                                                                \
+        .recovered = wal_recovered,                                                              \
     }
 
 const bench_engine bench_engine_walrus = ENGINE("walrusdb", SETUP, wal_open);
@@ -159,3 +164,5 @@ const bench_engine bench_engine_walrus_nogroup =
     ENGINE("walrusdb-nogroup", SETUP ", group commit off", nogroup_open);
 const bench_engine bench_engine_walrus_lru =
     ENGINE("walrusdb-lru", SETUP ", LRU instead of CLOCK", lru_open);
+const bench_engine bench_engine_walrus_nockpt =
+    ENGINE("walrusdb-nockpt", SETUP ", no checkpoints", nockpt_open);

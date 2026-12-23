@@ -1,23 +1,27 @@
 # Benchmark results
 
-Each `bench/run_bench.sh` run writes two files here:
+Each `bench/run_bench.sh` run writes a folder `<label>-<date>/`:
 
-- `<label>-<date>.csv`: one row per timed run plus a `median` row per
-  engine, workload and thread count.
-- `<label>-<date>.machine.txt`: CPU, kernel, filesystem, library versions
-  and the settings used.
+- `results.csv`: one row per timed run plus a `median` row for each combination.
+- `machine.txt`: CPU, kernel, filesystem, library versions and the settings used.
+- `results.md` and the charts, which `bench/plot.py` makes from the other two.
+
+Runs from before stage 8 are two files each, `<label>-<date>.csv` and `.machine.txt`.
 
 ## CSV columns
 
 | Column | Meaning |
 |---|---|
-| `engine` | `sqlite`, `leveldb` or `walrusdb`; `walrusdb-nogroup` is walrusdb without group commit, `walrusdb-lru` with LRU instead of CLOCK |
-| `workload` | `readheavy` (95% get), `balanced` (50/50), `scan` (95% scans of 10 to 100 keys), `transfer` (two-key read-modify-write), `bulkload-sorted`, `bulkload-random` |
+| `engine` | `sqlite`, `leveldb` or `walrusdb`; `walrusdb-nogroup` is walrusdb without group commit, `walrusdb-lru` with LRU instead of CLOCK, `walrusdb-nockpt` without checkpoints |
+| `workload` | `readheavy` (95% get), `balanced` (50/50), `scan` (95% scans of 10 to 100 keys), `transfer` (two-key read-modify-write), `bulkload-sorted`, `bulkload-random`, `recovery` (open again after `kill -9`; the time is in `seconds`, `p50_us` and `p99_us`, and `ops` is the number of updates before the crash) |
 | `run` | `1`..`N`, or `median` (the run with the median ops/s) |
 | `ops_per_sec`, `p50_us`, `p99_us` | throughput and latency; `latency_unit` says whether latency is per operation or per 10,000-row batch |
-| `check` | `total-conserved` when the sum of all transfer balances was unchanged after the run |
+| `check` | `total-conserved` when the sum of all transfer balances was unchanged after the run, `last-commit-there` when the last update before the crash was found after it |
 | `durable` | `no` if the engine does not yet put every write on disk before returning; do not compare those write numbers with the others. That was walrusdb in stage 4. Not in older files, where every engine was durable |
-| `commits`, `syncs` | transactions committed and log syncs during the run; empty for SQLite, LevelDB and bulk loads, which do not count them. Not in files from before stage 7 |
+| `commits`, `syncs` | transactions committed, and calls of `fsync` and `fdatasync`, during the run. In the stage 7 file, `syncs` counts only syncs of walrusdb's log, and both are empty for the other engines. Not in older files |
+| `sync_delay_us` | how much longer every sync was made to take |
+| `log_mb` | for `recovery`, how much log walrusdb read when it opened |
+| `experiment` | the part of `run_bench.sh` that the row belongs to |
 
 ## What is here now
 
@@ -38,6 +42,11 @@ promise as the others: every write is on disk when it returns.
 `walrusdb-nogroup` at 4 and 16 threads, and `syncs` with `commits`. It has 20,000
 operations per run and 1, 4 and 16 threads. The VM's disk syncs in about 50 µs, which
 makes sharing a sync worth less than on a laptop.
+
+`cloud-vm-2026-12-23/` is the full suite of stage 8, and where the numbers in the main
+README come from. Its recovery part ran a few minutes after the rest, because the first
+attempt hung on a bug in walrus-bench: it forked a process that already had LevelDB's
+background thread. `run_bench.sh` now does everything in one go.
 
 To run it yourself:
 
