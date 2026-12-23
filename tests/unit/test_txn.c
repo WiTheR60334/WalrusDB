@@ -549,7 +549,8 @@ static void crash_recovery(const char *name) {
 }
 
 /* Run the load in a child until it dies: by itself at a failpoint, or killed
- * after ms. Then recover and check. Returns the child's exit status. */
+ * ms after its first commit. Then recover and check. Returns the child's exit
+ * status. */
 static int crash_run(const char *name, const char *failpoint, int ms, int threads, int limit) {
     int p[2];
     CHECK(pipe(p) == 0);
@@ -573,15 +574,21 @@ static int crash_run(const char *name, const char *failpoint, int ms, int thread
         _exit(0);
     }
     close(p[1]);
-    if (ms) {
-        struct timespec t = { ms / 1000, ms % 1000 * 1000000L };
-        nanosleep(&t, NULL);
-        kill(pid, SIGKILL);
-    }
     static char acked[8][100001];
     memset(acked, 0, sizeof(acked));
     int last = 0, count = 0;
     ack a;
+    if (ms) {
+        /* On a slow disk just opening the database can take longer than ms. */
+        if (read(p[0], &a, sizeof(a)) == sizeof(a)) {
+            acked[a.w][a.i] = 1;
+            last = a.i;
+            count++;
+        }
+        struct timespec t = { ms / 1000, ms % 1000 * 1000000L };
+        nanosleep(&t, NULL);
+        kill(pid, SIGKILL);
+    }
     while (read(p[0], &a, sizeof(a)) == sizeof(a)) {
         acked[a.w][a.i] = 1;
         if (a.i > last) last = a.i;
@@ -644,7 +651,7 @@ static void test_kill_at_random_moments(void) {
         snprintf(name, sizeof(name), "kill%d", i);
         checkpoint_bytes = i % 2 ? 20000u << rnd(6) : 0; /* some very often */
         segment_size = checkpoint_bytes ? checkpoint_bytes / 4 : 1u << 30;
-        int status = crash_run(name, NULL, 60 + (int)rnd(200), 4, 100000);
+        int status = crash_run(name, NULL, 1 + (int)rnd(200), 4, 100000);
         CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
     }
     checkpoint_bytes = 0;
