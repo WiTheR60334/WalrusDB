@@ -37,7 +37,10 @@ static int sq_connect(sq_db *d, sqlite3 **out) {
         sqlite3_close(c);
         return BENCH_ERR;
     }
-    sqlite3_busy_timeout(c, 30000);
+    /* Writers wait by sleeping up to 100 ms between tries, not in a queue. On a slow
+     * disk the others can keep one of them out for more than 30 seconds. That is
+     * slow, not an error, so the limit is far above the length of any run. */
+    sqlite3_busy_timeout(c, 3600 * 1000);
     char pragma[64];
     snprintf(pragma, sizeof(pragma), "PRAGMA cache_size=-%zu", d->cache_mb * 1024);
     if (exec(c, "PRAGMA journal_mode=WAL") || exec(c, "PRAGMA synchronous=FULL") ||
@@ -114,6 +117,8 @@ static void sq_thread_close(void *conn) {
 
 static int step_done(sqlite3_stmt *s) {
     int rc = sqlite3_step(s);
+    if (rc != SQLITE_DONE)
+        fprintf(stderr, "sqlite: %s: %s\n", sqlite3_sql(s), sqlite3_errmsg(sqlite3_db_handle(s)));
     sqlite3_reset(s);
     return rc == SQLITE_DONE ? BENCH_OK : BENCH_ERR;
 }

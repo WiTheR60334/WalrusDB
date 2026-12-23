@@ -224,9 +224,11 @@ LABEL=laptop bench/run_bench.sh           # everything: numbers, tables and char
 QUICK=1 LABEL=laptop bench/run_bench.sh   # the same with little data, in about 2 minutes
 ```
 
-The full suite takes about 25 minutes and writes a folder to `bench/results/`. Every
-result is the median of three runs. Set `DIR` to a folder on the disk you want to
-measure, because the time a sync takes decides how fast durable writes are.
+The full suite takes about 25 minutes on a fast disk and can take over an hour on a
+slow one. It writes a folder to `bench/results/`. Every result is the median of three
+runs, and a run stops after 5 seconds if the disk is too slow to finish it sooner. Set
+`DIR` to a folder on the disk you want to measure, because the time a sync takes decides
+how fast durable writes are.
 `--sync-delay-us 1000` makes every sync of every engine take 1 ms longer, to see how
 they would do on a slower disk.
 

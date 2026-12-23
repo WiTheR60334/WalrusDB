@@ -75,6 +75,7 @@ typedef struct {
     const char *csv;
     uint64_t seed;
     uint64_t sync_delay_us;
+    uint64_t max_seconds; /* stop a timed run after this long; 0 = never */
     const char *experiment;
     const char *program;  /* how this program was started */
     const char *crash_in; /* set in the process that the recovery workload kills */
@@ -217,7 +218,8 @@ typedef struct {
     void *db;
     workload w;
     int id;
-    uint64_t ops;
+    uint64_t ops;  /* to do */
+    uint64_t done; /* fewer if the time ran out */
     uint64_t seed;
     uint64_t *lat;
     uint64_t errors;
@@ -237,6 +239,7 @@ static void *worker_main(void *arg) {
     uint64_t rng = wk->seed;
     unsigned char *val = malloc(o->value_size > 8 ? o->value_size : 8);
     char k[KEY_LEN + 1], k2[KEY_LEN + 1];
+    uint64_t stop = o->max_seconds ? now_ns() + o->max_seconds * 1000000000u : UINT64_MAX;
 
     for (uint64_t i = 0; i < wk->ops; i++) {
         uint64_t r = splitmix(&rng);
@@ -285,8 +288,11 @@ static void *worker_main(void *arg) {
         default:
             rc = BENCH_ERR;
         }
-        wk->lat[i] = now_ns() - t0;
+        uint64_t t1 = now_ns();
+        wk->lat[i] = t1 - t0;
+        wk->done++;
         if (rc == BENCH_ERR) wk->errors++;
+        if (t1 >= stop) break;
     }
     free(val);
     wk->e->thread_close(conn);
@@ -321,19 +327,24 @@ static int run_mixed(const options *o, const bench_engine *e, void *db, workload
     res->syncs = bench_syncs() - syncs;
 
     int failed = 0;
+    uint64_t done = 0;
     res->errors = 0;
     for (int t = 0; t < nt; t++) {
         failed |= wk[t].open_failed;
         res->errors += wk[t].errors;
         res->commits += wk[t].commits;
+        memmove(lat + done, wk[t].lat, wk[t].done * sizeof(*lat)); /* close the gaps */
+        done += wk[t].done;
     }
-    qsort(lat, o->ops, sizeof(*lat), cmp_u64);
-    res->ops = o->ops;
+    if (failed) goto out;
+    qsort(lat, done, sizeof(*lat), cmp_u64);
+    res->ops = done;
     res->seconds = (double)elapsed / 1e9;
-    res->ops_per_sec = (double)o->ops / res->seconds;
-    res->p50_us = percentile_us(lat, o->ops, 0.50);
-    res->p99_us = percentile_us(lat, o->ops, 0.99);
+    res->ops_per_sec = (double)done / res->seconds;
+    res->p50_us = percentile_us(lat, done, 0.50);
+    res->p99_us = percentile_us(lat, done, 0.99);
     res->note = "per-op latency";
+out:
     free(wk); free(th); free(lat);
     return failed ? -1 : 0;
 }
@@ -608,7 +619,7 @@ static void usage(const char *argv0) {
             "       [--workload readheavy|balanced|scan|transfer|bulkload|recovery|all]\n"
             "       [--keys N] [--ops N] [--threads N] [--value-size N] [--accounts N]\n"
             "       [--cache-mb N] [--runs N] [--dir PATH] [--csv FILE] [--seed N]\n"
-            "       [--sync-delay-us N] [--experiment NAME]\n",
+            "       [--sync-delay-us N] [--max-seconds N] [--experiment NAME]\n",
             argv0);
 }
 
@@ -664,6 +675,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--runs")) o.runs = (int)n;
         else if (!strcmp(a, "--seed")) o.seed = n;
         else if (!strcmp(a, "--sync-delay-us")) o.sync_delay_us = n;
+        else if (!strcmp(a, "--max-seconds")) o.max_seconds = n;
         else { usage(argv[0]); return 2; }
     }
     if (o.keys == 0 || o.ops == 0 || o.threads < 1 || o.threads > 256 || o.runs < 1 ||

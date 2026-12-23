@@ -117,6 +117,8 @@ class Svg:
         )
 
     def curve(self, points, color):
+        if not points:
+            return
         d = "L".join(f"{x:.1f} {y:.1f}" for x, y in points)
         self.parts.append(
             f'<path d="M{d}" fill="none" stroke="{color}" stroke-width="2" '
@@ -151,7 +153,7 @@ def line_panel(svg, box, title, note, ticks, xlabel, series, fmt=compact):
     svg.text(x0, y0, title, size=14, weight=600)
     svg.text(x0, y0 + 18, note, color=MUTED)
     left, right, top, bottom = x0 + 40, x0 + w - 44, y0 + 36, y0 + h - 40
-    step = nice_step(max(v for _, vs in series for v in vs if v is not None))
+    step = nice_step(max((v for _, vs in series for v in vs if v is not None), default=1))
 
     def at(i, v):
         return left + 10 + (right - left - 20) * i / max(1, len(ticks) - 1), bottom - (bottom - top) * v / (4 * step)
@@ -186,7 +188,7 @@ def chart_main(res, out):
         svg.text(x, y, title, size=14, weight=600)
         svg.text(x, y + 18, note, color=MUTED)
         rows = [(e, res.get("main", e, workload)) for e in ENGINES]
-        top = max(ops(r) for _, r in rows if r)
+        top = max((ops(r) for _, r in rows if r), default=1)
         svg.line(x + 62, y + 30, x + 62, y + 114, AXIS)
         for i, (engine, r) in enumerate(rows):
             name, color = ENGINES[engine]
