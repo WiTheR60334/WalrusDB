@@ -16,7 +16,7 @@ Each `bench/run_bench.sh` run writes two files here:
 | `run` | `1`..`N`, or `median` (the run with the median ops/s) |
 | `ops_per_sec`, `p50_us`, `p99_us` | throughput and latency; `latency_unit` says whether latency is per operation or per 10,000-row batch |
 | `check` | `total-conserved` when the sum of all transfer balances was unchanged after the run |
-| `durable` | `no` if the engine does not yet put every write on disk before returning; do not compare those write numbers with the others. Not in files from before stage 4, where every engine was durable |
+| `durable` | `no` if the engine does not yet put every write on disk before returning; do not compare those write numbers with the others. That was walrusdb in stage 4. Not in older files, where every engine was durable |
 
 ## What is here now
 
@@ -27,8 +27,11 @@ numbers are far better than a real laptop SSD will give. Re-run on your own
 machine before quoting any number.
 
 `stage4-cloud-vm-2026-12-22.*` is the first run with all three engines, on the
-same kind of machine. walrusdb is not durable yet, so its write results only show
+same kind of machine. walrusdb was not durable yet, so its write results only show
 that the harness drives it.
+
+`stage5-cloud-vm-2026-12-23.*` is the first run in which walrusdb keeps the same
+promise as the others: every write is on disk when it returns.
 
 To run it yourself:
 

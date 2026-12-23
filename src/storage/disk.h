@@ -54,6 +54,9 @@ int wdb_disk_open(const char *path, int flags, wdb_disk **out);
  * WDB_DISK_OK or WDB_DISK_IO. A failed sync stops the process. */
 int wdb_disk_close(wdb_disk *d);
 
+/* Release the lock and free d without writing anything. */
+void wdb_disk_abandon(wdb_disk *d);
+
 /* Read page pgno into buf (WDB_PAGE_SIZE bytes) and verify its page id and
  * checksum. Page 0 cannot be read this way. */
 int wdb_disk_read(wdb_disk *d, wdb_pgno pgno, void *buf);
@@ -66,6 +69,11 @@ int wdb_disk_write(wdb_disk *d, wdb_pgno pgno, void *buf);
  * otherwise grow the file. The page reads back as WDB_PAGE_NEW with an all-zero
  * body. */
 int wdb_disk_alloc(wdb_disk *d, wdb_pgno *out);
+
+/* Allocate a page at the end of the file, even if there are free ones. Only the
+ * header and bytes past the old end change, so putting the old header back
+ * undoes it. */
+int wdb_disk_extend(wdb_disk *d, wdb_pgno *out);
 
 /* Return a page to the free list. Freeing page 0, a page past the end, or a
  * page that is already free fails with WDB_DISK_INVAL / WDB_DISK_RANGE. */
@@ -85,6 +93,14 @@ uint32_t wdb_disk_tree_height(wdb_disk *d);
 void     wdb_disk_set_tree(wdb_disk *d, wdb_pgno root, uint32_t height);
 uint64_t wdb_disk_checkpoint_lsn(wdb_disk *d);
 void     wdb_disk_set_checkpoint_lsn(wdb_disk *d, uint64_t lsn);
+
+/* The header as a page image (WDB_PAGE_SIZE bytes, laid out as in page.h), so
+ * that changes to it can be logged and undone like changes to any other page.
+ * Setting it replaces every field: the caller must know that nothing else is
+ * changing the header. */
+void     wdb_disk_get_header(wdb_disk *d, unsigned char *page);
+void     wdb_disk_set_header(wdb_disk *d, const unsigned char *page);
+uint64_t wdb_disk_header_lsn(wdb_disk *d);
 
 uint32_t wdb_disk_page_count(wdb_disk *d);
 void     wdb_disk_get_stats(wdb_disk *d, wdb_disk_stats *out);

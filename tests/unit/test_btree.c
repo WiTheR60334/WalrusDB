@@ -62,13 +62,13 @@ static uint64_t next_random(uint64_t *s) {
 }
 
 static int put_str(wdb_btree *t, const char *k, const char *v) {
-    return wdb_bt_put(t, k, strlen(k), v, strlen(v));
+    return wdb_bt_put(t, NULL, k, strlen(k), v, strlen(v));
 }
 
 static int get_is(wdb_btree *t, const char *k, const char *want) {
     char buf[WDB_MAX_VAL];
     size_t n = 0;
-    return wdb_bt_get(t, k, strlen(k), buf, sizeof(buf), &n) == WDB_BT_OK && n == strlen(want) &&
+    return wdb_bt_get(t, NULL, k, strlen(k), buf, sizeof(buf), &n) == WDB_BT_OK && n == strlen(want) &&
            memcmp(buf, want, n) == 0;
 }
 
@@ -79,34 +79,34 @@ static void test_put_get_delete(void) {
     CHECK(db_open(&d, "basic.db", 16));
     char buf[8] = "-------";
     size_t n = 0;
-    CHECK(wdb_bt_get(d.t, "k", 1, buf, 8, &n) == WDB_BT_NOTFOUND);
-    CHECK(wdb_bt_delete(d.t, "k", 1) == WDB_BT_NOTFOUND);
+    CHECK(wdb_bt_get(d.t, NULL, "k", 1, buf, 8, &n) == WDB_BT_NOTFOUND);
+    CHECK(wdb_bt_delete(d.t, NULL, "k", 1) == WDB_BT_NOTFOUND);
     CHECK(put_str(d.t, "k", "hello") == WDB_BT_OK && get_is(d.t, "k", "hello"));
     CHECK(put_str(d.t, "k", "hi") == WDB_BT_OK && get_is(d.t, "k", "hi"));
     CHECK(put_str(d.t, "k", "") == WDB_BT_OK && get_is(d.t, "k", ""));
 
     /* A short buffer gets the start of the value and the full length. */
     CHECK(put_str(d.t, "k", "abcdef") == WDB_BT_OK);
-    CHECK(wdb_bt_get(d.t, "k", 1, buf, 3, &n) == WDB_BT_OK && n == 6);
+    CHECK(wdb_bt_get(d.t, NULL, "k", 1, buf, 3, &n) == WDB_BT_OK && n == 6);
     CHECK(memcmp(buf, "abc----", 7) == 0);
-    CHECK(wdb_bt_get(d.t, "k", 1, NULL, 0, &n) == WDB_BT_OK && n == 6);
-    CHECK(wdb_bt_get(d.t, "k", 1, NULL, 0, NULL) == WDB_BT_OK);
+    CHECK(wdb_bt_get(d.t, NULL, "k", 1, NULL, 0, &n) == WDB_BT_OK && n == 6);
+    CHECK(wdb_bt_get(d.t, NULL, "k", 1, NULL, 0, NULL) == WDB_BT_OK);
 
-    CHECK(wdb_bt_delete(d.t, "k", 1) == WDB_BT_OK);
-    CHECK(wdb_bt_delete(d.t, "k", 1) == WDB_BT_NOTFOUND);
+    CHECK(wdb_bt_delete(d.t, NULL, "k", 1) == WDB_BT_OK);
+    CHECK(wdb_bt_delete(d.t, NULL, "k", 1) == WDB_BT_NOTFOUND);
 
     /* Size limits, and keys containing zero bytes. */
     char big[WDB_MAX_VAL + 1];
     memset(big, 'x', sizeof(big));
-    CHECK(wdb_bt_put(d.t, big, WDB_MAX_KEY, big, WDB_MAX_VAL) == WDB_BT_OK);
-    CHECK(wdb_bt_get(d.t, big, WDB_MAX_KEY, NULL, 0, &n) == WDB_BT_OK && n == WDB_MAX_VAL);
-    CHECK(wdb_bt_put(d.t, big, WDB_MAX_KEY + 1, "", 0) == WDB_BT_TOO_LARGE);
-    CHECK(wdb_bt_put(d.t, "k", 1, big, WDB_MAX_VAL + 1) == WDB_BT_TOO_LARGE);
-    CHECK(wdb_bt_get(d.t, big, WDB_MAX_KEY + 1, NULL, 0, NULL) == WDB_BT_TOO_LARGE);
-    CHECK(wdb_bt_put(d.t, "", 0, "v", 1) == WDB_DISK_INVAL);
-    CHECK(wdb_bt_put(d.t, "a\0b", 3, "1", 1) == WDB_BT_OK);
-    CHECK(wdb_bt_put(d.t, "a\0c", 3, "2", 1) == WDB_BT_OK);
-    CHECK(wdb_bt_get(d.t, "a\0b", 3, buf, 1, &n) == WDB_BT_OK && buf[0] == '1');
+    CHECK(wdb_bt_put(d.t, NULL, big, WDB_MAX_KEY, big, WDB_MAX_VAL) == WDB_BT_OK);
+    CHECK(wdb_bt_get(d.t, NULL, big, WDB_MAX_KEY, NULL, 0, &n) == WDB_BT_OK && n == WDB_MAX_VAL);
+    CHECK(wdb_bt_put(d.t, NULL, big, WDB_MAX_KEY + 1, "", 0) == WDB_BT_TOO_LARGE);
+    CHECK(wdb_bt_put(d.t, NULL, "k", 1, big, WDB_MAX_VAL + 1) == WDB_BT_TOO_LARGE);
+    CHECK(wdb_bt_get(d.t, NULL, big, WDB_MAX_KEY + 1, NULL, 0, NULL) == WDB_BT_TOO_LARGE);
+    CHECK(wdb_bt_put(d.t, NULL, "", 0, "v", 1) == WDB_DISK_INVAL);
+    CHECK(wdb_bt_put(d.t, NULL, "a\0b", 3, "1", 1) == WDB_BT_OK);
+    CHECK(wdb_bt_put(d.t, NULL, "a\0c", 3, "2", 1) == WDB_BT_OK);
+    CHECK(wdb_bt_get(d.t, NULL, "a\0b", 3, buf, 1, &n) == WDB_BT_OK && buf[0] == '1');
     wdb_bt_report r;
     CHECK(healthy(&d, &r) && r.keys == 3 && r.height == 1);
     CHECK(db_close(&d));
@@ -115,7 +115,7 @@ static void test_put_get_delete(void) {
 /* Count a scan's entries, checking that they ascend; -1 on error. */
 static int count_scan(wdb_btree *t, const char *lo, const char *hi, char *first, char *last) {
     wdb_cursor *c;
-    if (wdb_bt_scan(t, lo, lo ? strlen(lo) : 0, hi, hi ? strlen(hi) : 0, &c) != WDB_BT_OK) return -1;
+    if (wdb_bt_scan(t, NULL, lo, lo ? strlen(lo) : 0, hi, hi ? strlen(hi) : 0, &c) != WDB_BT_OK) return -1;
     const void *k, *v;
     size_t kn, vn;
     int n = 0, rc;
@@ -142,7 +142,7 @@ static void test_scan_ranges(void) {
     int ok = 1;
     for (int i = 0; i < 2000; i += 2) { /* even numbers only */
         snprintf(k, sizeof(k), "key%05d", i);
-        ok &= wdb_bt_put(d.t, k, strlen(k), val, sizeof(val)) == WDB_BT_OK;
+        ok &= wdb_bt_put(d.t, NULL, k, strlen(k), val, sizeof(val)) == WDB_BT_OK;
     }
     CHECK(ok);
     CHECK(count_scan(d.t, NULL, NULL, first, last) == 1000);
@@ -161,7 +161,7 @@ static void test_scan_ranges(void) {
     CHECK(healthy(&d, &before));
     for (int i = 400; i < 1600; i += 2) {
         snprintf(k, sizeof(k), "key%05d", i);
-        ok &= wdb_bt_delete(d.t, k, strlen(k)) == WDB_BT_OK;
+        ok &= wdb_bt_delete(d.t, NULL, k, strlen(k)) == WDB_BT_OK;
     }
     CHECK(ok);
     CHECK(count_scan(d.t, NULL, NULL, NULL, NULL) == 400);
@@ -170,7 +170,7 @@ static void test_scan_ranges(void) {
     CHECK(healthy(&d, &r) && r.keys == 400 && r.leaves == before.leaves);
     for (int i = 400; i < 1600; i += 2) {
         snprintf(k, sizeof(k), "key%05d", i);
-        ok &= wdb_bt_put(d.t, k, strlen(k), val, sizeof(val)) == WDB_BT_OK;
+        ok &= wdb_bt_put(d.t, NULL, k, strlen(k), val, sizeof(val)) == WDB_BT_OK;
     }
     CHECK(ok && healthy(&d, &r) && r.keys == 1000 && r.leaves == before.leaves);
     CHECK(db_close(&d));
@@ -186,10 +186,10 @@ static void test_changes_during_scan(void) {
     int ok = 1;
     for (int i = 0; i < 1000; i++) {
         snprintf(k, sizeof(k), "%05d", i * 10);
-        ok &= wdb_bt_put(d.t, k, 5, val, sizeof(val)) == WDB_BT_OK;
+        ok &= wdb_bt_put(d.t, NULL, k, 5, val, sizeof(val)) == WDB_BT_OK;
     }
     wdb_cursor *c;
-    CHECK(wdb_bt_scan(d.t, NULL, 0, NULL, 0, &c) == WDB_BT_OK);
+    CHECK(wdb_bt_scan(d.t, NULL, NULL, 0, NULL, 0, &c) == WDB_BT_OK);
     const void *kp, *vp;
     size_t kn, vn;
     int originals = 0, prev = -1;
@@ -203,7 +203,7 @@ static void test_changes_during_scan(void) {
         if (n % 10 == 0) ok &= n == 10 * originals++;
         for (int j = 0; j < 5; j++) { /* splits leaves ahead, behind and here */
             snprintf(k, sizeof(k), "%05d", (int)(next_random(&rng) % 10000));
-            if (k[4] != '0') ok &= wdb_bt_put(d.t, k, 5, val, sizeof(val)) == WDB_BT_OK;
+            if (k[4] != '0') ok &= wdb_bt_put(d.t, NULL, k, 5, val, sizeof(val)) == WDB_BT_OK;
         }
     }
     wdb_cursor_close(c);
@@ -288,7 +288,7 @@ static int same_value(const workload *w, const ref_entry *ref, uint32_t i, const
 static int get_matches(const workload *w, wdb_btree *t, const ref_entry *ref, uint32_t i) {
     unsigned char got[WDB_MAX_VAL];
     size_t n = 0;
-    int rc = wdb_bt_get(t, ref[i].key, ref[i].klen, got, sizeof(got), &n);
+    int rc = wdb_bt_get(t, NULL, ref[i].key, ref[i].klen, got, sizeof(got), &n);
     if (ref[i].version == 0) return rc == WDB_BT_NOTFOUND;
     return rc == WDB_BT_OK && same_value(w, ref, i, got, n);
 }
@@ -296,7 +296,7 @@ static int get_matches(const workload *w, wdb_btree *t, const ref_entry *ref, ui
 /* A full scan returns exactly the reference's contents, in order. */
 static int scan_matches(const workload *w, wdb_btree *t, const ref_entry *ref) {
     wdb_cursor *c;
-    if (wdb_bt_scan(t, NULL, 0, NULL, 0, &c) != WDB_BT_OK) return 0;
+    if (wdb_bt_scan(t, NULL, NULL, 0, NULL, 0, &c) != WDB_BT_OK) return 0;
     const void *k, *v;
     size_t kn, vn;
     int ok = 1;
@@ -339,12 +339,12 @@ static void *run_workload(void *arg) {
         if (first_pass || (next_random(&rng) >> 16) % 100 < put_pct) {
             uint32_t version = (uint32_t)step;
             size_t n = make_value(w, i, version, val);
-            if (wdb_bt_put(d.t, ref[i].key, ref[i].klen, val, n) != WDB_BT_OK) FAIL_AT("put");
+            if (wdb_bt_put(d.t, NULL, ref[i].key, ref[i].klen, val, n) != WDB_BT_OK) FAIL_AT("put");
             live += ref[i].version == 0;
             ref[i].version = version;
         } else {
             int want = ref[i].version ? WDB_BT_OK : WDB_BT_NOTFOUND;
-            if (wdb_bt_delete(d.t, ref[i].key, ref[i].klen) != want) FAIL_AT("delete");
+            if (wdb_bt_delete(d.t, NULL, ref[i].key, ref[i].klen) != want) FAIL_AT("delete");
             live -= ref[i].version != 0;
             ref[i].version = 0;
         }
@@ -402,7 +402,7 @@ static int load_and_measure(const char *name, uint32_t n, int shuffled, uint32_t
         /* 1000003 is prime, so this visits every number below n once */
         uint32_t id = shuffled ? (uint32_t)((uint64_t)i * 1000003 % n) : i;
         snprintf(k, sizeof(k), "user%012u", id);
-        ok &= wdb_bt_put(d.t, k, 16, val, sizeof(val)) == WDB_BT_OK;
+        ok &= wdb_bt_put(d.t, NULL, k, 16, val, sizeof(val)) == WDB_BT_OK;
     }
     wdb_bt_report r;
     CHECK(ok && healthy(&d, &r) && r.keys == n);
@@ -433,8 +433,8 @@ static void test_tall_tree(void) {
     for (int pass = 0; pass < 2; pass++) {
         for (uint32_t i = 0; i < N; i++) {
             snprintf(k, sizeof(k), "%064u", (uint32_t)((uint64_t)i * 1000003 % N));
-            if (pass == 0) ok &= wdb_bt_put(d.t, k, WDB_MAX_KEY, val, sizeof(val)) == WDB_BT_OK;
-            else ok &= wdb_bt_get(d.t, k, WDB_MAX_KEY, NULL, 0, NULL) == WDB_BT_OK;
+            if (pass == 0) ok &= wdb_bt_put(d.t, NULL, k, WDB_MAX_KEY, val, sizeof(val)) == WDB_BT_OK;
+            else ok &= wdb_bt_get(d.t, NULL, k, WDB_MAX_KEY, NULL, 0, NULL) == WDB_BT_OK;
         }
     }
     wdb_bt_report r;
@@ -461,7 +461,7 @@ static void test_failed_put_changes_nothing(void) {
     for (int i = 0; i < 2000; i++) {
         int id = (int)(next_random(&rng) % 2000);
         snprintf(k, sizeof(k), "%016d", id);
-        int rc = wdb_bt_put(d.t, k, 16, val, sizeof(val));
+        int rc = wdb_bt_put(d.t, NULL, k, 16, val, sizeof(val));
         if (rc == WDB_BT_OK) {
             live += !present[id];
             present[id] = 1;
@@ -469,7 +469,7 @@ static void test_failed_put_changes_nothing(void) {
             ok &= rc == WDB_BP_FULL && healthy(&d, &r) && r.keys == (uint64_t)live;
             failures++;
         }
-        ok &= (wdb_bt_get(d.t, k, 16, NULL, 0, NULL) == WDB_BT_OK) == present[id];
+        ok &= (wdb_bt_get(d.t, NULL, k, 16, NULL, 0, NULL) == WDB_BT_OK) == present[id];
     }
     CHECK(ok && failures > 0 && live > 3);
     CHECK(db_close(&d)); /* no page left pinned */
@@ -478,8 +478,8 @@ static void test_failed_put_changes_nothing(void) {
     CHECK(db_open(&d, "tiny.db", 16));
     for (int id = 0; id < 2000; id++) {
         snprintf(k, sizeof(k), "%016d", id);
-        ok &= (wdb_bt_get(d.t, k, 16, NULL, 0, NULL) == WDB_BT_OK) == present[id];
-        ok &= wdb_bt_put(d.t, k, 16, val, sizeof(val)) == WDB_BT_OK;
+        ok &= (wdb_bt_get(d.t, NULL, k, 16, NULL, 0, NULL) == WDB_BT_OK) == present[id];
+        ok &= wdb_bt_put(d.t, NULL, k, 16, val, sizeof(val)) == WDB_BT_OK;
     }
     CHECK(ok && healthy(&d, &r) && r.keys == 2000);
     CHECK(db_close(&d));
@@ -530,7 +530,7 @@ static void test_check_catches_damage(void) {
     int ok = 1;
     for (int i = 0; i < 1000; i++) {
         snprintf(k, sizeof(k), "%016d", i);
-        ok &= wdb_bt_put(d.t, k, 16, val, sizeof(val)) == WDB_BT_OK;
+        ok &= wdb_bt_put(d.t, NULL, k, 16, val, sizeof(val)) == WDB_BT_OK;
     }
     wdb_pgno root = wdb_bp_root(d.bp);
     wdb_page *pg;
@@ -575,11 +575,11 @@ static void *writer_main(void *arg) {
     for (uint32_t n = 0; n < PER_WRITER; n++) {
         thread_key(k, w->id, n);
         memset(val, (int)('a' + n % 26), sizeof(val));
-        if (wdb_bt_put(w->d->t, k, 16, val, 20 + n % 100) != WDB_BT_OK) w->errors++;
+        if (wdb_bt_put(w->d->t, NULL, k, 16, val, 20 + n % 100) != WDB_BT_OK) w->errors++;
         /* also add and remove a key nobody else looks at */
         k[15] = '!';
-        if (wdb_bt_put(w->d->t, k, 16, "x", 1) != WDB_BT_OK) w->errors++;
-        if (wdb_bt_delete(w->d->t, k, 16) != WDB_BT_OK) w->errors++;
+        if (wdb_bt_put(w->d->t, NULL, k, 16, "x", 1) != WDB_BT_OK) w->errors++;
+        if (wdb_bt_delete(w->d->t, NULL, k, 16) != WDB_BT_OK) w->errors++;
         atomic_store(&progress[w->id], n + 1);
     }
     atomic_fetch_sub(&writers_left, 1);
@@ -598,7 +598,7 @@ static void *reader_main(void *arg) {
         uint32_t n = (uint32_t)((next_random(&rng) >> 16) % done);
         size_t len = 0;
         thread_key(k, writer, n);
-        if (wdb_bt_get(r->d->t, k, 16, val, sizeof(val), &len) != WDB_BT_OK || len != 20 + n % 100 ||
+        if (wdb_bt_get(r->d->t, NULL, k, 16, val, sizeof(val), &len) != WDB_BT_OK || len != 20 + n % 100 ||
             val[0] != (char)('a' + n % 26) || val[len - 1] != val[0])
             r->errors++;
         if (i % 400 == 0) {

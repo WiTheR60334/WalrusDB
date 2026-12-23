@@ -275,6 +275,12 @@ static int wal_hook(void *ctx, uint64_t lsn) {
     return h->result;
 }
 
+static uint64_t disk_syncs(wdb_disk *d) {
+    wdb_disk_stats s;
+    wdb_disk_get_stats(d, &s);
+    return s.syncs;
+}
+
 /* The log hook runs before the write, and if it fails the page is kept. */
 static void test_wal_hook(void) {
     wdb_disk *d = make_disk("wal.db", 3);
@@ -292,6 +298,17 @@ static void test_wal_hook(void) {
     h.result = 0;
     CHECK(touch(bp, 2) == 0);
     CHECK(h.calls == 3 && !h.written_too_early && on_disk(d, 1, 111));
+
+    /* the file header follows the same rule */
+    unsigned char header[WDB_PAGE_SIZE];
+    wdb_bp_get_header(bp, header);
+    wdb_put64(header, WDB_HDR_LSN, 222);
+    wdb_bp_set_header(bp, header);
+    h.result = -77;
+    uint64_t syncs = disk_syncs(d);
+    CHECK(wdb_bp_flush_all(bp) == -77 && h.calls == 4 && h.lsn == 222 && disk_syncs(d) == syncs);
+    h.result = 0;
+    CHECK(wdb_bp_flush_all(bp) == WDB_BP_OK && h.calls == 5 && disk_syncs(d) > syncs);
     CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
     CHECK(wdb_disk_close(d) == WDB_DISK_OK);
 }

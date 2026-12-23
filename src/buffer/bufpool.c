@@ -162,6 +162,10 @@ int wdb_bp_destroy(wdb_bufpool *bp) {
     return rc;
 }
 
+void wdb_bp_abandon(wdb_bufpool *bp) {
+    if (bp) free_pool(bp, bp->nframes);
+}
+
 /* ---------- moving pages in and out ---------- */
 
 /* Write one page image to the data file, log first (the WAL rule). */
@@ -293,6 +297,17 @@ int wdb_bp_new(wdb_bufpool *bp, wdb_page **out) {
     return rc;
 }
 
+int wdb_bp_extend(wdb_bufpool *bp, wdb_page **out) {
+    *out = NULL;
+    wdb_pgno pgno;
+    int rc = wdb_disk_extend(bp->disk, &pgno);
+    if (rc != WDB_DISK_OK) return rc;
+    pthread_mutex_lock(&bp->mu);
+    rc = load_page(bp, pgno, 1, out);
+    pthread_mutex_unlock(&bp->mu);
+    return rc;
+}
+
 int wdb_bp_unpin(wdb_bufpool *bp, wdb_page *pg, int dirty) {
     int rc = WDB_BP_OK;
     pthread_mutex_lock(&bp->mu);
@@ -311,6 +326,13 @@ int wdb_bp_free_page(wdb_bufpool *bp, wdb_pgno pgno) {
     int rc = drop_page(bp, pgno);
     pthread_mutex_unlock(&bp->mu);
     return rc == WDB_BP_OK ? wdb_disk_free(bp->disk, pgno) : rc;
+}
+
+int wdb_bp_discard(wdb_bufpool *bp, wdb_pgno pgno) {
+    pthread_mutex_lock(&bp->mu);
+    int rc = drop_page(bp, pgno);
+    pthread_mutex_unlock(&bp->mu);
+    return rc;
 }
 
 int wdb_bp_flush_all(wdb_bufpool *bp) {
@@ -347,9 +369,17 @@ int wdb_bp_flush_all(wdb_bufpool *bp) {
         if (--pg->pins == 0) wdb_lru_add(&bp->lru, f);
     }
     pthread_mutex_unlock(&bp->mu);
-    int rc = wdb_disk_sync(bp->disk);
+    /* The sync also writes the header, so the WAL rule applies to it too. */
+    uint64_t lsn = wdb_disk_header_lsn(bp->disk); /* 0 if it never had a logged change */
+    int rc = bp->hook && lsn ? bp->hook(bp->hook_ctx, lsn) : 0;
+    if (rc == 0) rc = wdb_disk_sync(bp->disk);
     pthread_mutex_unlock(&bp->flush_mu);
     return result != WDB_BP_OK ? result : rc;
+}
+
+int wdb_bp_set_checkpoint(wdb_bufpool *bp, uint64_t lsn) {
+    wdb_disk_set_checkpoint_lsn(bp->disk, lsn);
+    return wdb_disk_sync(bp->disk);
 }
 
 void wdb_bp_get_stats(wdb_bufpool *bp, wdb_bp_stats *out) {
@@ -372,6 +402,13 @@ wdb_pgno wdb_bp_root(wdb_bufpool *bp) { return wdb_disk_root(bp->disk); }
 uint32_t wdb_bp_tree_height(wdb_bufpool *bp) { return wdb_disk_tree_height(bp->disk); }
 void wdb_bp_set_tree(wdb_bufpool *bp, wdb_pgno root, uint32_t height) {
     wdb_disk_set_tree(bp->disk, root, height);
+}
+
+void wdb_bp_get_header(wdb_bufpool *bp, unsigned char *page) {
+    wdb_disk_get_header(bp->disk, page);
+}
+void wdb_bp_set_header(wdb_bufpool *bp, const unsigned char *page) {
+    wdb_disk_set_header(bp->disk, page);
 }
 
 /* ---------- pinned pages ---------- */

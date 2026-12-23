@@ -6,13 +6,12 @@
  * be in double quotes, with each quote inside it doubled: a,"say ""hi"", ok".
  * If the first line is exactly key,value it is taken as a header.
  *
- * Rows are saved to disk in batches. A line that cannot be loaded is reported
- * and skipped, never cut short. After an interrupted run, pass the last
- * committed line to --resume-from to carry on after it.
+ * Rows are loaded in batches, each one transaction. A line that cannot be loaded
+ * is reported and skipped, never cut short. After an interrupted run, pass the
+ * last committed line to --resume-from to carry on after it.
  *
- * Until the write-ahead log arrives (stages 5 and 6), that is safe after
- * Ctrl-C or an error, but not after a crash or kill -9 in the middle of a
- * batch, which can damage the database: start again with a new one.
+ * (After a crash or kill -9 the database needs recovery first, which arrives in
+ * stage 6.)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <walrus.h>
@@ -28,6 +27,8 @@
 #include "fmt.h"
 
 #define BATCH_ROWS 10000
+/* Empty the log when it gets this big. The engine does it itself from stage 6. */
+#define MAX_LOG_BYTES (64u << 20)
 
 static volatile sig_atomic_t interrupted;
 static void on_interrupt(int sig) { (void)sig; interrupted = 1; }
@@ -85,6 +86,16 @@ static int parse_line_number(const char *s, uint64_t *out) {
     return 0;
 }
 
+/* Commit the batch, if there is one. */
+static int commit_batch(wdb *db, wdb_txn **batch) {
+    if (!*batch) return WDB_OK;
+    int rc = wdb_commit(*batch);
+    *batch = NULL;
+    wdb_stats s;
+    if (rc == WDB_OK) rc = wdb_get_stats(db, &s);
+    return rc == WDB_OK && s.log_bytes > MAX_LOG_BYTES ? wdb_sync(db) : rc;
+}
+
 int main(int argc, char **argv) {
     uint64_t resume = 0;
     int arg = 1;
@@ -128,7 +139,8 @@ int main(int argc, char **argv) {
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 
-    /* "committed" is what the last successful sync covers. */
+    /* "committed" is what the last successful commit covers. */
+    wdb_txn *txn = NULL;
     uint64_t line_no = 0, rows = 0, added = 0, skipped = 0;
     uint64_t committed_line = resume, committed_rows = 0, batch = 0;
     int progress = isatty(STDERR_FILENO);
@@ -162,14 +174,16 @@ int main(int argc, char **argv) {
         }
 
         /* Know which rows are new, so the final count can be checked. */
-        rc = wdb_get(db, NULL, key, klen, NULL, 0, NULL);
+        if (!txn) rc = wdb_begin(db, &txn);
+        if (rc != WDB_OK) break;
+        rc = wdb_get_for_update(db, txn, key, klen, NULL, 0, NULL);
         int is_new = rc == WDB_NOTFOUND;
-        if (rc == WDB_OK || is_new) rc = wdb_put(db, NULL, key, klen, val, vlen);
+        if (rc == WDB_OK || is_new) rc = wdb_put(db, txn, key, klen, val, vlen);
         if (rc != WDB_OK) break;
         rows++;
         added += (uint64_t)is_new;
         if (++batch == BATCH_ROWS) {
-            rc = wdb_sync(db);
+            rc = commit_batch(db, &txn);
             if (rc != WDB_OK) break;
             batch = 0;
             committed_line = line_no;
@@ -179,7 +193,8 @@ int main(int argc, char **argv) {
         }
     }
     int read_failed = ferror(in);
-    if (rc == WDB_OK) rc = wdb_sync(db);
+    if (rc == WDB_OK) rc = commit_batch(db, &txn);
+    else if (txn) wdb_abort(txn);
     if (rc == WDB_OK) {
         committed_rows = rows;
         if (line_no > committed_line) committed_line = line_no;

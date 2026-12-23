@@ -3,7 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../common/failpoint.h"
 #include "btree_internal.h"
+
+#define SCRATCH_PAGES 3
 
 /* Locking: a thread holding the tree lock, shared or exclusive, may read any
  * page without latching it, because page bytes only change under the exclusive
@@ -12,6 +15,7 @@
 
 struct wdb_cursor {
     wdb_btree *t;
+    const wdb_bt_hooks *h;
     unsigned next; /* next entry to return from leaf */
     int has_hi;
     size_t hilen;
@@ -25,6 +29,11 @@ int wdb_bt_open(wdb_bufpool *bp, wdb_btree **out) {
     *out = NULL;
     wdb_btree *t = calloc(1, sizeof(*t));
     if (!t) return WDB_BP_NOMEM;
+    t->scratch = malloc(SCRATCH_PAGES * WDB_PAGE_SIZE);
+    if (!t->scratch) {
+        free(t);
+        return WDB_BP_NOMEM;
+    }
     t->bp = bp;
     t->root = wdb_bp_root(bp);
     t->height = wdb_bp_tree_height(bp);
@@ -45,6 +54,7 @@ int wdb_bt_open(wdb_bufpool *bp, wdb_btree **out) {
         rc = WDB_DISK_CORRUPT;
     }
     if (rc != WDB_BT_OK) {
+        free(t->scratch);
         free(t);
         return rc;
     }
@@ -56,14 +66,74 @@ int wdb_bt_open(wdb_bufpool *bp, wdb_btree **out) {
 void wdb_bt_close(wdb_btree *t) {
     if (!t) return;
     pthread_rwlock_destroy(&t->lock);
+    free(t->scratch);
     free(t);
 }
 
-int wdb_bt_sync(wdb_btree *t) {
-    pthread_rwlock_rdlock(&t->lock);
-    int rc = wdb_bp_flush_all(t->bp);
-    pthread_rwlock_unlock(&t->lock);
+void wdb_bt_lock(wdb_btree *t, int exclusive) {
+    if (exclusive) pthread_rwlock_wrlock(&t->lock);
+    else pthread_rwlock_rdlock(&t->lock);
+}
+
+void wdb_bt_unlock(wdb_btree *t) { pthread_rwlock_unlock(&t->lock); }
+
+int wdb_bt_flush(wdb_btree *t) { return wdb_bp_flush_all(t->bp); }
+
+int wdb_bt_set_checkpoint(wdb_btree *t, uint64_t lsn) { return wdb_bp_set_checkpoint(t->bp, lsn); }
+
+/* ---------- changing pages ---------- */
+
+/* The header changed underneath us: catch up. Pages that are no longer part of
+ * the file must leave the cache, or they would be written past its end. */
+static int header_replaced(wdb_btree *t, const unsigned char *old, const unsigned char *new) {
+    wdb_bp_set_header(t->bp, new);
+    t->root = wdb_get32(new, WDB_HDR_ROOT_PAGE);
+    t->height = wdb_get32(new, WDB_HDR_TREE_HEIGHT);
+    int rc = WDB_BT_OK;
+    wdb_pgno end = wdb_get32(old, WDB_HDR_PAGE_COUNT);
+    for (wdb_pgno p = wdb_get32(new, WDB_HDR_PAGE_COUNT); p < end; p++) {
+        int r = wdb_bp_discard(t->bp, p);
+        if (rc == WDB_BT_OK) rc = r;
+    }
     return rc;
+}
+
+int wdb_bt_patch(wdb_btree *t, wdb_pgno pgno, unsigned off, const void *bytes, unsigned len,
+                 uint64_t lsn) {
+    if (off > WDB_PAGE_SIZE || len > WDB_PAGE_SIZE - off) return WDB_DISK_INVAL;
+    if (pgno == 0) {
+        unsigned char old[WDB_PAGE_SIZE], new[WDB_PAGE_SIZE];
+        wdb_bp_get_header(t->bp, old);
+        memcpy(new, old, WDB_PAGE_SIZE);
+        memcpy(new + off, bytes, len);
+        wdb_put64(new, WDB_HDR_LSN, lsn);
+        return header_replaced(t, old, new);
+    }
+    wdb_page *pg;
+    int rc = wdb_bp_fetch(t->bp, pgno, &pg);
+    if (rc != WDB_BP_OK) return rc;
+    wdb_page_wlock(pg);
+    memcpy(wdb_page_data(pg) + off, bytes, len);
+    wdb_put64(wdb_page_data(pg), WDB_PG_LSN, lsn);
+    wdb_page_wunlock(pg);
+    return wdb_bp_unpin(t->bp, pg, 1);
+}
+
+static int claim(const wdb_bt_hooks *h, wdb_pgno pgno, uint64_t page_lsn) {
+    return h ? h->claim(h->ctx, pgno, page_lsn) : WDB_BT_OK;
+}
+
+static int claim_page(const wdb_bt_hooks *h, wdb_page *pg) {
+    return claim(h, wdb_page_no(pg), wdb_get64(wdb_page_data(pg), WDB_PG_LSN));
+}
+
+/* Replace a pinned page's contents, log record first. */
+static void change_page(const wdb_bt_hooks *h, wdb_page *pg, const unsigned char *before,
+                        unsigned char *after, int fresh) {
+    if (h) wdb_put64(after, WDB_PG_LSN, h->log(h->ctx, wdb_page_no(pg), before, after, fresh));
+    wdb_page_wlock(pg);
+    memcpy(wdb_page_data(pg), after, WDB_PAGE_SIZE);
+    wdb_page_wunlock(pg);
 }
 
 /* ---------- finding pages (call with the tree lock held) ---------- */
@@ -102,21 +172,24 @@ static int find_leaf(wdb_btree *t, const void *key, size_t klen, wdb_page **out)
 
 /* ---------- get / delete ---------- */
 
-int wdb_bt_get(wdb_btree *t, const void *key, size_t klen, void *val, size_t cap, size_t *vlen) {
+int wdb_bt_get(wdb_btree *t, const wdb_bt_hooks *h, const void *key, size_t klen, void *val,
+               size_t cap, size_t *vlen) {
     int rc = check_key(key, klen);
     if (rc != WDB_BT_OK) return rc;
     pthread_rwlock_rdlock(&t->lock);
     wdb_page *leaf;
     rc = find_leaf(t, key, klen, &leaf);
     if (rc == WDB_BT_OK) {
-        int found;
-        unsigned i = wdb_node_search(wdb_page_data(leaf), key, klen, &found);
+        int found = 0;
+        unsigned i = 0;
+        rc = claim_page(h, leaf);
+        if (rc == WDB_BT_OK) i = wdb_node_search(wdb_page_data(leaf), key, klen, &found);
         if (found) {
             size_t n;
             const unsigned char *v = wdb_leaf_val(wdb_page_data(leaf), i, &n);
             if (cap && n) memcpy(val, v, n < cap ? n : cap);
             if (vlen) *vlen = n;
-        } else {
+        } else if (rc == WDB_BT_OK) {
             rc = WDB_BT_NOTFOUND;
         }
         wdb_bp_unpin(t->bp, leaf, 0);
@@ -125,20 +198,23 @@ int wdb_bt_get(wdb_btree *t, const void *key, size_t klen, void *val, size_t cap
     return rc;
 }
 
-int wdb_bt_delete(wdb_btree *t, const void *key, size_t klen) {
+int wdb_bt_delete(wdb_btree *t, const wdb_bt_hooks *h, const void *key, size_t klen) {
     int rc = check_key(key, klen);
     if (rc != WDB_BT_OK) return rc;
     pthread_rwlock_wrlock(&t->lock);
     wdb_page *leaf;
     rc = find_leaf(t, key, klen, &leaf);
     if (rc == WDB_BT_OK) {
-        int found;
-        unsigned i = wdb_node_search(wdb_page_data(leaf), key, klen, &found);
+        int found = 0;
+        unsigned i = 0;
+        rc = claim_page(h, leaf);
+        if (rc == WDB_BT_OK) i = wdb_node_search(wdb_page_data(leaf), key, klen, &found);
         if (found) {
-            wdb_page_wlock(leaf);
-            wdb_node_remove(wdb_page_data(leaf), i);
-            wdb_page_wunlock(leaf);
-        } else {
+            unsigned char *after = t->scratch;
+            memcpy(after, wdb_page_data(leaf), WDB_PAGE_SIZE);
+            wdb_node_remove(after, i);
+            change_page(h, leaf, wdb_page_data(leaf), after, 0);
+        } else if (rc == WDB_BT_OK) {
             rc = WDB_BT_NOTFOUND;
         }
         wdb_bp_unpin(t->bp, leaf, found);
@@ -159,13 +235,14 @@ typedef struct {
     unsigned char cell[WDB_INTERNAL_CELL_HDR + WDB_MAX_KEY]; /* internal levels' edit */
 } put_level;
 
-static void node_apply(wdb_page *pg, const wdb_node_edit *e) {
-    wdb_page_wlock(pg);
-    wdb_node_apply(wdb_page_data(pg), e);
-    wdb_page_wunlock(pg);
+/* Add a page to the file and claim it. */
+static int new_page(wdb_btree *t, const wdb_bt_hooks *h, wdb_page **out) {
+    int rc = wdb_bp_extend(t->bp, out);
+    return rc == WDB_BP_OK ? claim(h, wdb_page_no(*out), 0) : rc;
 }
 
-int wdb_bt_put(wdb_btree *t, const void *key, size_t klen, const void *val, size_t vlen) {
+int wdb_bt_put(wdb_btree *t, const wdb_bt_hooks *h, const void *key, size_t klen, const void *val,
+               size_t vlen) {
     int rc = check_key(key, klen);
     if (rc != WDB_BT_OK) return rc;
     if (vlen > WDB_MAX_VAL) return WDB_BT_TOO_LARGE;
@@ -180,7 +257,9 @@ int wdb_bt_put(wdb_btree *t, const void *key, size_t klen, const void *val, size
     int leaf_level = (int)t->height - 1;
     int top = leaf_level; /* the highest level that changes; -1 = needs a new root */
     wdb_page *new_root = NULL;
-    int changed = 0;
+    int changed = 0, grown = 0;
+    unsigned char *after = t->scratch, *right_after = t->scratch + WDB_PAGE_SIZE;
+    unsigned char *old_header = t->scratch + 2 * WDB_PAGE_SIZE;
 
     /* 1. Walk down, pinning the path. */
     wdb_pgno pgno = t->root;
@@ -201,18 +280,30 @@ int wdb_bt_put(wdb_btree *t, const void *key, size_t klen, const void *val, size
         }
     }
 
-    /* 2. Going back up, plan a split of every page that is too full, and get
-     * all the new pages. Nothing in the tree has changed yet, so any failure
-     * here can simply be undone. */
+    /* 2. Going back up, claim every page that has to change, plan a split of
+     * those that are too full, and get all the new pages. Nothing in the tree
+     * has changed yet, so any failure here can simply be undone. */
+    rc = claim_page(h, path[leaf_level].page);
+    if (rc != WDB_BT_OK) goto done;
     const unsigned char *leaf = wdb_page_data(path[leaf_level].page);
     int append = !path[leaf_level].edit.replace && wdb_get32(leaf, WDB_PG_LINK) == WDB_PGNO_NONE &&
                  path[leaf_level].edit.idx == wdb_node_count(leaf);
     for (; top >= 0; top--) {
         put_level *lv = &path[top];
         const unsigned char *page = wdb_page_data(lv->page);
+        if (top < leaf_level) {
+            rc = claim_page(h, lv->page);
+            if (rc != WDB_BT_OK) goto done;
+        }
         if (wdb_node_fits(page, &lv->edit)) break;
+        if (!grown) {
+            wdb_bp_get_header(t->bp, old_header);
+            rc = claim(h, 0, wdb_get64(old_header, WDB_HDR_LSN));
+            if (rc != WDB_BT_OK) goto done;
+            grown = 1;
+        }
         wdb_node_plan_split(page, &lv->edit, append, &lv->cut);
-        rc = wdb_bp_new(t->bp, &lv->right);
+        rc = new_page(t, h, &lv->right);
         if (rc != WDB_BP_OK) goto done;
         /* The parent (or a new root) gets the separator and the new page, just
          * after the child we came from. */
@@ -228,64 +319,85 @@ int wdb_bt_put(wdb_btree *t, const void *key, size_t klen, const void *val, size
             rc = WDB_DISK_FULL;
             goto done;
         }
-        rc = wdb_bp_new(t->bp, &new_root);
+        rc = new_page(t, h, &new_root);
         if (rc != WDB_BP_OK) goto done;
     }
 
-    /* 3. Make the changes. Nothing below can fail. */
+    /* 3. Make the changes. Nothing below can fail. The header goes first: undo
+     * runs backwards, so it takes the new pages out of the file last. */
     changed = 1;
+    if (grown) {
+        if (new_root) {
+            t->root = wdb_page_no(new_root);
+            t->height++;
+            wdb_bp_set_tree(t->bp, t->root, t->height);
+        }
+        if (h) {
+            wdb_bp_get_header(t->bp, after);
+            wdb_put64(after, WDB_HDR_LSN, h->log(h->ctx, 0, old_header, after, 0));
+            wdb_bp_set_header(t->bp, after);
+        }
+    }
     for (int l = leaf_level; l > top; l--) {
-        /* Build the right half on the side, so that no thread ever holds two
-         * latches and latch order cannot matter. */
         put_level *lv = &path[l];
-        unsigned char right[WDB_PAGE_SIZE];
-        memcpy(right, wdb_page_data(lv->right), WDB_PAGE_SIZE);
-        wdb_page_wlock(lv->page);
-        wdb_node_split(wdb_page_data(lv->page), right, wdb_page_no(lv->right), &lv->edit, &lv->cut);
-        wdb_page_wunlock(lv->page);
-        wdb_page_wlock(lv->right);
-        memcpy(wdb_page_data(lv->right), right, WDB_PAGE_SIZE);
-        wdb_page_wunlock(lv->right);
+        const unsigned char *page = wdb_page_data(lv->page);
+        memcpy(after, page, WDB_PAGE_SIZE);
+        memcpy(right_after, wdb_page_data(lv->right), WDB_PAGE_SIZE);
+        wdb_node_split(after, right_after, wdb_page_no(lv->right), &lv->edit, &lv->cut);
+        change_page(h, lv->page, page, after, 0);
+        WDB_FAILPOINT("mid_split");
+        change_page(h, lv->right, wdb_page_data(lv->right), right_after, 1);
     }
     if (top >= 0) {
-        node_apply(path[top].page, &path[top].edit);
+        const unsigned char *page = wdb_page_data(path[top].page);
+        memcpy(after, page, WDB_PAGE_SIZE);
+        wdb_node_apply(after, &path[top].edit);
+        change_page(h, path[top].page, page, after, 0);
     } else {
         unsigned char cell[WDB_INTERNAL_CELL_HDR + WDB_MAX_KEY];
         unsigned len = wdb_internal_cell(cell, path[0].cut.key, path[0].cut.klen,
                                          wdb_page_no(path[0].right));
         wdb_node_edit e = { 0, 0, cell, len };
-        wdb_page_wlock(new_root);
-        wdb_node_init(wdb_page_data(new_root), WDB_PAGE_INTERNAL, t->root);
-        wdb_node_apply(wdb_page_data(new_root), &e);
-        wdb_page_wunlock(new_root);
-        t->root = wdb_page_no(new_root);
-        t->height++;
-        wdb_bp_set_tree(t->bp, t->root, t->height);
+        memcpy(after, wdb_page_data(new_root), WDB_PAGE_SIZE);
+        wdb_node_init(after, WDB_PAGE_INTERNAL, wdb_page_no(path[0].page));
+        wdb_node_apply(after, &e);
+        change_page(h, new_root, wdb_page_data(new_root), after, 1);
     }
 
 done:
     for (uint32_t l = 0; l < pinned; l++) {
         put_level *lv = &path[l];
         wdb_bp_unpin(t->bp, lv->page, changed && (int)l >= top);
-        if (!lv->right) continue;
-        wdb_pgno right = wdb_page_no(lv->right);
-        wdb_bp_unpin(t->bp, lv->right, 1);
-        if (!changed) (void)wdb_bp_free_page(t->bp, right);
+        if (lv->right) wdb_bp_unpin(t->bp, lv->right, 1);
     }
     if (new_root) wdb_bp_unpin(t->bp, new_root, 1);
+    if (grown && !changed) { /* give the new pages back */
+        unsigned char *now = after;
+        wdb_bp_get_header(t->bp, now);
+        (void)header_replaced(t, now, old_header);
+    }
     pthread_rwlock_unlock(&t->lock);
     return rc;
 }
 
 /* ---------- scans ---------- */
 
-int wdb_bt_scan(wdb_btree *t, const void *lo, size_t lolen, const void *hi, size_t hilen,
-                wdb_cursor **out) {
+/* Copy a pinned leaf into the cursor, if allowed, and unpin it. */
+static int copy_leaf(wdb_cursor *c, wdb_page *leaf) {
+    int rc = claim_page(c->h, leaf);
+    if (rc == WDB_BT_OK) memcpy(c->leaf, wdb_page_data(leaf), WDB_PAGE_SIZE);
+    wdb_bp_unpin(c->t->bp, leaf, 0);
+    return rc;
+}
+
+int wdb_bt_scan(wdb_btree *t, const wdb_bt_hooks *h, const void *lo, size_t lolen,
+                const void *hi, size_t hilen, wdb_cursor **out) {
     *out = NULL;
     if (lolen > WDB_MAX_KEY || hilen > WDB_MAX_KEY) return WDB_BT_TOO_LARGE;
     wdb_cursor *c = malloc(sizeof(*c));
     if (!c) return WDB_BP_NOMEM;
     c->t = t;
+    c->h = h;
     c->next = 0;
     c->has_hi = hi != NULL;
     c->hilen = hi ? hilen : 0;
@@ -294,10 +406,7 @@ int wdb_bt_scan(wdb_btree *t, const void *lo, size_t lolen, const void *hi, size
     pthread_rwlock_rdlock(&t->lock);
     wdb_page *leaf;
     int rc = find_leaf(t, lo, lolen, &leaf);
-    if (rc == WDB_BT_OK) {
-        memcpy(c->leaf, wdb_page_data(leaf), WDB_PAGE_SIZE);
-        wdb_bp_unpin(t->bp, leaf, 0);
-    }
+    if (rc == WDB_BT_OK) rc = copy_leaf(c, leaf);
     pthread_rwlock_unlock(&t->lock);
     if (rc != WDB_BT_OK) {
         free(c);
@@ -321,11 +430,8 @@ int wdb_cursor_next(wdb_cursor *c, const void **key, size_t *klen, const void **
         wdb_page *leaf;
         pthread_rwlock_rdlock(&c->t->lock);
         int rc = fetch_node(c->t, link, WDB_PAGE_LEAF, &leaf);
-        if (rc == WDB_BT_OK) {
-            memcpy(c->leaf, wdb_page_data(leaf), WDB_PAGE_SIZE);
-            wdb_bp_unpin(c->t->bp, leaf, 0);
-            c->next = 0;
-        }
+        if (rc == WDB_BT_OK) rc = copy_leaf(c, leaf);
+        if (rc == WDB_BT_OK) c->next = 0;
         pthread_rwlock_unlock(&c->t->lock);
         if (rc != WDB_BT_OK) return rc;
     }

@@ -29,6 +29,7 @@ struct wdb_disk {
     uint32_t tree_height;
     uint64_t checkpoint_lsn;
     uint32_t free_pages;
+    uint64_t header_lsn;
     int header_dirty;
     int freelist_dropped; /* the free list was malformed at open and dropped */
 
@@ -108,6 +109,8 @@ static void build_header(wdb_disk *d, unsigned char *buf) {
     wdb_put32(buf, WDB_HDR_ROOT_PAGE, d->root_page);
     wdb_put32(buf, WDB_HDR_TREE_HEIGHT, d->tree_height);
     wdb_put64(buf, WDB_HDR_CHECKPOINT_LSN, d->checkpoint_lsn);
+    wdb_put32(buf, WDB_HDR_FREE_PAGES, d->free_pages);
+    wdb_put64(buf, WDB_HDR_LSN, d->header_lsn);
     wdb_put32(buf, WDB_HDR_CHECKSUM, wdb_header_checksum(buf));
 }
 
@@ -117,6 +120,16 @@ static int write_header_locked(wdb_disk *d) {
     if (wdb_pwrite_full(d->fd, buf, WDB_PAGE_SIZE, 0) != WDB_IO_OK) return WDB_DISK_IO;
     atomic_fetch_add(&d->writes, 1);
     return WDB_DISK_OK;
+}
+
+static void parse_header(wdb_disk *d, const unsigned char *buf) {
+    atomic_store(&d->page_count, wdb_get32(buf, WDB_HDR_PAGE_COUNT));
+    d->freelist_head = wdb_get32(buf, WDB_HDR_FREELIST_HEAD);
+    d->root_page = wdb_get32(buf, WDB_HDR_ROOT_PAGE);
+    d->tree_height = wdb_get32(buf, WDB_HDR_TREE_HEIGHT);
+    d->checkpoint_lsn = wdb_get64(buf, WDB_HDR_CHECKPOINT_LSN);
+    d->free_pages = wdb_get32(buf, WDB_HDR_FREE_PAGES);
+    d->header_lsn = wdb_get64(buf, WDB_HDR_LSN);
 }
 
 static int load_header(wdb_disk *d, off_t file_size) {
@@ -135,11 +148,7 @@ static int load_header(wdb_disk *d, off_t file_size) {
 
     uint32_t count = wdb_get32(buf, WDB_HDR_PAGE_COUNT);
     if (count < 1 || (off_t)count * WDB_PAGE_SIZE > file_size) return WDB_DISK_CORRUPT;
-    atomic_store(&d->page_count, count);
-    d->freelist_head = wdb_get32(buf, WDB_HDR_FREELIST_HEAD);
-    d->root_page = wdb_get32(buf, WDB_HDR_ROOT_PAGE);
-    d->tree_height = wdb_get32(buf, WDB_HDR_TREE_HEIGHT);
-    d->checkpoint_lsn = wdb_get64(buf, WDB_HDR_CHECKPOINT_LSN);
+    parse_header(d, buf);
     if (d->freelist_head >= count || d->root_page >= count) return WDB_DISK_CORRUPT;
     return WDB_DISK_OK;
 }
@@ -147,9 +156,9 @@ static int load_header(wdb_disk *d, off_t file_size) {
 /* Walk the free list once at open to count free pages and prove the list is
  * well formed: every entry in range, marked free, valid checksum, no cycle.
  *
- * Until the WAL arrives (stage 5) the header is written after the pages it
- * refers to, so a crash in between can leave an older header whose free list
- * points at a page that has since been reused. If the list is not well
+ * Reusing a free page overwrites it straight away, before the header (or the
+ * log) says it is in use, so a crash in between can leave a header whose free
+ * list points at a page that is no longer marked free. If the list is not well
  * formed, it is dropped: its pages are leaked (never handed out again) rather
  * than risk giving away a page that is in use. Only an I/O error fails. */
 static int check_freelist(wdb_disk *d) {
@@ -238,12 +247,17 @@ fail:;
     return rc;
 }
 
-int wdb_disk_close(wdb_disk *d) {
-    if (!d) return WDB_DISK_OK;
-    int rc = wdb_disk_sync(d);
+void wdb_disk_abandon(wdb_disk *d) {
+    if (!d) return;
     close(d->fd); /* also releases the flock */
     pthread_mutex_destroy(&d->mu);
     free(d);
+}
+
+int wdb_disk_close(wdb_disk *d) {
+    if (!d) return WDB_DISK_OK;
+    int rc = wdb_disk_sync(d);
+    wdb_disk_abandon(d);
     return rc;
 }
 
@@ -263,6 +277,30 @@ int wdb_disk_write(wdb_disk *d, wdb_pgno pgno, void *buf) {
     return rc != WDB_DISK_OK ? rc : write_raw(d, pgno, buf);
 }
 
+/* Add a page at the end. Call with mu held. */
+static int extend_locked(wdb_disk *d, wdb_pgno *out) {
+    unsigned char buf[WDB_PAGE_SIZE];
+    uint32_t count = atomic_load(&d->page_count);
+    if (count == MAX_PAGES) return WDB_DISK_FULL;
+    /* Write the page before publishing the new count, so a concurrent reader
+     * can never see a page number whose bytes are not there. */
+    format_page(buf, WDB_PAGE_NEW, WDB_PGNO_NONE);
+    int rc = write_raw(d, count, buf);
+    if (rc != WDB_DISK_OK) return rc;
+    atomic_store(&d->page_count, count + 1);
+    d->header_dirty = 1;
+    atomic_fetch_add(&d->allocs, 1);
+    *out = count;
+    return WDB_DISK_OK;
+}
+
+int wdb_disk_extend(wdb_disk *d, wdb_pgno *out) {
+    pthread_mutex_lock(&d->mu);
+    int rc = extend_locked(d, out);
+    pthread_mutex_unlock(&d->mu);
+    return rc;
+}
+
 int wdb_disk_alloc(wdb_disk *d, wdb_pgno *out) {
     unsigned char buf[WDB_PAGE_SIZE];
     int rc = WDB_DISK_OK;
@@ -279,20 +317,12 @@ int wdb_disk_alloc(wdb_disk *d, wdb_pgno *out) {
         if (rc != WDB_DISK_OK) goto out;
         d->freelist_head = next;
         d->free_pages--;
+        d->header_dirty = 1;
+        atomic_fetch_add(&d->allocs, 1);
+        *out = pgno;
     } else {
-        uint32_t count = atomic_load(&d->page_count);
-        if (count == MAX_PAGES) { rc = WDB_DISK_FULL; goto out; }
-        pgno = count;
-        /* Write the page before publishing the new count, so a concurrent
-         * reader can never see a page number whose bytes are not there. */
-        format_page(buf, WDB_PAGE_NEW, WDB_PGNO_NONE);
-        rc = write_raw(d, pgno, buf);
-        if (rc != WDB_DISK_OK) goto out;
-        atomic_store(&d->page_count, count + 1);
+        rc = extend_locked(d, out);
     }
-    d->header_dirty = 1;
-    atomic_fetch_add(&d->allocs, 1);
-    *out = pgno;
 out:
     pthread_mutex_unlock(&d->mu);
     return rc;
@@ -368,6 +398,21 @@ void wdb_disk_set_tree(wdb_disk *d, wdb_pgno root, uint32_t height) {
 }
 uint64_t wdb_disk_checkpoint_lsn(wdb_disk *d) { HDR_GET(uint64_t, checkpoint_lsn); }
 void wdb_disk_set_checkpoint_lsn(wdb_disk *d, uint64_t lsn) { HDR_SET(checkpoint_lsn, lsn); }
+
+void wdb_disk_get_header(wdb_disk *d, unsigned char *page) {
+    pthread_mutex_lock(&d->mu);
+    build_header(d, page);
+    pthread_mutex_unlock(&d->mu);
+}
+
+void wdb_disk_set_header(wdb_disk *d, const unsigned char *page) {
+    pthread_mutex_lock(&d->mu);
+    parse_header(d, page);
+    d->header_dirty = 1;
+    pthread_mutex_unlock(&d->mu);
+}
+
+uint64_t wdb_disk_header_lsn(wdb_disk *d) { HDR_GET(uint64_t, header_lsn); }
 
 uint32_t wdb_disk_page_count(wdb_disk *d) { return atomic_load(&d->page_count); }
 

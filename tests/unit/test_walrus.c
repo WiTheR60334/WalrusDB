@@ -88,19 +88,12 @@ static void test_bad_arguments(void) {
     CHECK(wdb_get(db, NULL, "k", 1, buf, sizeof(buf), &n) == WDB_OK && n == 6);
     CHECK(memcmp(buf, "abcd", 4) == 0);
 
-    /* no transactions yet: a non-NULL one is refused everywhere */
-    wdb_txn *t = (wdb_txn *)big;
-    wdb_iter *it;
-    CHECK(wdb_put(db, t, "k", 1, "v", 1) == WDB_INVALID);
-    CHECK(wdb_get(db, t, "k", 1, buf, 4, &n) == WDB_INVALID);
-    CHECK(wdb_delete(db, t, "k", 1) == WDB_INVALID);
-    CHECK(wdb_scan(db, t, NULL, 0, NULL, 0, &it) == WDB_INVALID && it == NULL);
     CHECK(wdb_close(db) == WDB_OK);
 
     int distinct = 1;
-    for (int a = WDB_NOMEM; a <= WDB_OK; a++) {
+    for (int a = WDB_NEEDS_RECOVERY; a <= WDB_OK; a++) {
         distinct &= strcmp(wdb_strerror(a), wdb_strerror(12345)) != 0;
-        for (int b = WDB_NOMEM; b < a; b++) distinct &= strcmp(wdb_strerror(a), wdb_strerror(b)) != 0;
+        for (int b = WDB_NEEDS_RECOVERY; b < a; b++) distinct &= strcmp(wdb_strerror(a), wdb_strerror(b)) != 0;
     }
     CHECK(distinct);
 }

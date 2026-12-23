@@ -60,7 +60,60 @@ contains ".page" 'slot 0 .*user:42  \(15-byte value\)' "$(run "$db" <<<'.page 1'
 expect ".check" 'ok: 2 keys on 1 pages' "$(run "$db" <<<'.check')"
 expect "stops at .exit" 'OK' "$(printf '.sync\n.exit\nput a b\n' | run "$db")"
 
-for bad in 'nonsense' 'get' 'get a b' 'put onlykey' 'scan a b c' '.page x' '.page 999' 'begin'; do
+expect "transactions" 'OK
+OK
+OK
+two
+rolled back 1 change
+one
+(not found)
+OK
+OK
+OK
+(not found)
+committed 2 changes
+t2 kept' "$(run "$tmp/txn.db" <<'IN'
+put t1 one
+begin
+put t1 two
+get t1
+abort
+get t1
+get t2
+begin
+put t2 kept
+del t1
+del t1
+commit
+scan
+IN
+)"
+got=$(printf 'begin\nbegin\nput t2 lost\n' | run "$tmp/txn.db"); status=$?
+expect "second begin fails" 1 "$status"
+expect "leaving undoes the open transaction" 'OK
+a transaction is already open; commit or abort it first
+OK
+transaction not committed: rolled back 1 change' "$got"
+expect "and it is undone" 't2 kept' "$(run "$tmp/txn.db" <<<'scan')"
+contains ".stats log line" '^log 0\.0 MB since checkpoint \| commits 1 \| fsyncs [1-9]$' \
+    "$(printf 'put x y\n.stats\n' | run "$tmp/txn.db")"
+
+# A plain kill ends the shell but still closes the database properly.
+mkfifo "$tmp/in"
+"$shell" "$tmp/term.db" <"$tmp/in" >"$tmp/out" 2>&1 &
+pid=$!
+exec 8>"$tmp/in"
+printf 'put a b\nbegin\nput a c\n' >&8
+for _ in $(seq 1 200); do
+    [ "$(stat -c %s "$tmp/term.db/walrus.wal" 2>/dev/null || echo 0)" -gt 32 ] && break
+    sleep 0.05
+done
+kill -TERM "$pid"
+exec 8>&-
+wait "$pid"
+expect "database is fine after a kill" 'a b' "$(run "$tmp/term.db" <<<'scan')"
+
+for bad in 'nonsense' 'get' 'get a b' 'put onlykey' 'scan a b c' '.page x' '.page 999' 'commit' 'abort'; do
     got=$(run "$db" <<<"$bad"); status=$?
     expect "'$bad' fails" 1 "$status"
     checks=$((checks + 1)); [ -n "$got" ] || { failed=$((failed + 1)); echo "  FAIL '$bad' says nothing"; }

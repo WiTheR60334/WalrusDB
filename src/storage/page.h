@@ -26,6 +26,8 @@ typedef uint32_t wdb_pgno;   /* page number; page 0 is the file header */
 #define WDB_HDR_TREE_HEIGHT   28   /* 4 */
 #define WDB_HDR_CHECKPOINT_LSN 32  /* 8 */
 #define WDB_HDR_CHECKSUM      40   /* 4  CRC32 of the page with this field zeroed */
+#define WDB_HDR_FREE_PAGES    44   /* 4  length of the free list */
+#define WDB_HDR_LSN           48   /* 8  LSN of the last logged change to this page */
 
 /* ---- Every other page: 32-byte page header ---- */
 #define WDB_PG_ID          0   /* 4  must equal the page's own number */

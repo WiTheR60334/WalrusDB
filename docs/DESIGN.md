@@ -24,11 +24,11 @@ Every number in this document is a goal to measure, not a promise.
 | `fdatasync` checks, `storage_fatal_after_prepare` | `wdb_sync_or_die` / `wdb_fatal_io`: a failed sync stops the engine (exit 87) | done (stage 0) |
 | `BANK_FAILPOINT`, `maybe_failpoint` | `WDB_FAILPOINT(name)`, `WALRUS_FAILPOINT=name[:N]` (exit 86) | done (stage 0) |
 | Makefile flags `-std=c11 -Wall -Wextra -Wpedantic` | kept, plus `asan` and `tsan` targets | done (stage 0) |
-| PREPARED then COMMITTED journal with idempotent redo | the WAL: UPDATE, COMMIT, ABORT, CLR, checkpoint records, with undo | stage 5-6 |
-| `repair_partial_tail` | log tail check with a CRC32 on every record | stage 5 |
-| Locking two records in ascending order | the lock manager's rule for multi-key transactions | stage 5 |
-| `tests/test_transactions.c` (forked children crash at a failpoint) | template for `tests/crash/` | stage 5-6 |
-| 200 threaded and 50 cross-process transfers | the transfer workload in walrus-bench and walrus-crash | bench: done; crash: stage 6 |
+| PREPARED then COMMITTED journal with idempotent redo | the WAL: UPDATE, COMMIT, ABORT, CLR records, with undo; checkpoint records and redo | log and undo: done (stage 5); redo: stage 6 |
+| `repair_partial_tail` | log tail check with a CRC32 on every record | done (stage 5) |
+| Locking two records in ascending order | the lock manager's rule for multi-key transactions | done (stage 5) |
+| `tests/test_transactions.c` (forked children crash at a failpoint) | failpoint and `kill -9` runs in `test_txn`; template for `tests/crash/` | done (stage 5); full crash test: stage 6 |
+| 200 threaded and 50 cross-process transfers | the transfer workload in walrus-bench and walrus-crash | tests and bench: done; crash: stage 6 |
 
 Left behind: the server, client, roles, password hashing, the text record
 format, per-file mutexes, fcntl locks and the global financial mutex.
@@ -49,24 +49,16 @@ page is on disk (the WAL rule).
 
 ## Public API
 
-[`include/walrus.h`](../include/walrus.h) is the reference. Stage 4 has open,
-close, sync, get, put, delete, scan, statistics and the tree check. Still to
-come:
-
-```c
-/* stage 5 */
-int  wdb_begin(wdb *db, wdb_txn **out);
-int  wdb_commit(wdb_txn *t);  /* returns only when durable */
-void wdb_abort(wdb_txn *t);
-int  wdb_get_for_update(wdb *db, wdb_txn *t, const void *key, size_t klen,
-                        void *val, size_t cap, size_t *vlen);
-/* new wdb_options: lock_timeout_ms (5), checkpoint_mb (6), group_commit (7) */
-```
+[`include/walrus.h`](../include/walrus.h) is the reference: open, close, sync,
+begin, commit, abort, get, get for update, put, delete, scan, statistics and the
+tree check. Still to come are two options: `checkpoint_mb` (stage 6) and
+`group_commit` (stage 7).
 
 Keys up to 64 bytes, values up to 1 KB in version 1, kept in byte order. A NULL
-transaction runs one operation in its own transaction. `WDB_LOCK_TIMEOUT` (abort
-and retry) arrives with key locks. `wdb_get_for_update` takes an exclusive lock
-immediately so read-then-write transactions do not deadlock on lock upgrades.
+transaction runs one operation in its own transaction. `WDB_LOCK_TIMEOUT` means
+abort and retry. `wdb_get_for_update` takes the exclusive lock immediately so
+read-then-write transactions do not deadlock on lock upgrades. `wdb_sync` writes
+the changed pages and empties the log; no commit depends on it.
 
 Three things differ from the first outline:
 
@@ -93,15 +85,19 @@ src/
   storage/  disk.c, page.h, crc32.c                (stage 1, done)
   buffer/   bufpool.c, replacer_lru.c              (stage 2, done)
   btree/    btree.c, node.c, btree_check.c         (stage 3, done)
-  txn/      txn.c, lockmgr.c                       (stage 5)
-  wal/      log.c, logrec.h, recovery.c, checkpoint.c (stages 5-6)
+  txn/      txn.c, lockmgr.c                       (stage 5, done)
+  wal/      log.c, logrec.c                        (stage 5, done)
+            recovery.c, checkpoint.c               (stage 6)
   walrus.c  glues the layers behind walrus.h
 tools/      walrus-shell, walrus-import, walrus-dump, walrus-check
 bench/      walrus-bench, adapters, run_bench.sh, plot.py, results/
 tests/      unit/, crash/
 ```
 
-A layer only calls the layer directly below it. SQLite and LevelDB are only
+A layer only calls the layer directly below it; the transaction layer has two
+below it, the tree and the log. The tree and the buffer pool know nothing about
+transactions or the log: they call functions they were given (`wdb_bt_hooks`,
+`wdb_bp_set_wal_hook`). SQLite and LevelDB are only
 linked into walrus-bench, never into the engine.
 
 ## On-disk formats
@@ -122,6 +118,8 @@ A database is a folder with `walrus.db` (4 KB pages) and `walrus.wal`
 | 28 | 4 | tree_height | stats and sanity checks |
 | 32 | 8 | checkpoint_lsn | where recovery starts |
 | 40 | 4 | checksum | CRC32 of this page |
+| 44 | 4 | free_pages | length of the free list |
+| 48 | 8 | header_lsn | LSN of the last logged change to this page |
 
 ### Page header (first 32 bytes of every tree page)
 
@@ -155,12 +153,14 @@ A database is a folder with `walrus.db` (4 KB pages) and `walrus.wal`
   written by `wdb_disk_sync` / `wdb_disk_close`: data pages are synced first,
   then the header is written and synced, so the header never refers to bytes
   that could still be lost.
-- **Crash behaviour before the WAL.** A crash between those two syncs leaves the
-  previous header, which is valid. Pages allocated since then are leaked, not
-  lost. If the old header's free list now points at a reused page, open detects
-  the malformed list (wrong type, bad checksum, out of range or a cycle), drops
-  it and leaks its pages rather than ever handing out a page in use. From stage
-  5, header and free-list changes are logged and recovered instead.
+- **Damaged free list.** If the list is malformed at open (wrong type, bad
+  checksum, out of range or a cycle), it is dropped and its pages are leaked,
+  rather than ever handing out a page in use.
+- **Logging.** From stage 5 the tree logs its header changes (root, height, page
+  count) like changes to any page. It only takes new pages from the end of the
+  file (`wdb_disk_extend`), so undoing an allocation is putting the old header
+  back. The free list is not logged. Nothing in version 1 frees a page; page
+  merges would have to log it first.
 - **One opener.** `wdb_disk_open` takes an exclusive `flock`, so a second open
   of the same file, from this process or another, gets `WDB_DISK_BUSY`.
 - **Concurrency.** Reads and writes of different pages run in parallel
@@ -188,7 +188,8 @@ saying whether they changed it.
   the frame gets the error.
 - **WAL rule.** `wdb_bp_set_wal_hook` installs a function called with a page's
   `page_lsn` before every data-page write; if it fails, the write does not
-  happen. Stage 5 plugs the log manager in here.
+  happen. It is also called with the header's LSN before a sync writes the
+  header. It is connected to `wdb_log_flush`.
 - **Flush.** `wdb_bp_flush_all` writes each dirty page from a copy taken under
   its shared latch, then syncs the file. Other threads can keep working.
 
@@ -212,8 +213,8 @@ tree from pages in the buffer pool; `btree_check.c` verifies it.
   stays full and only the new entry moves right, so sorted input fills pages
   instead of leaving them half empty.
 - **All or nothing.** A put first walks down, plans every split up to the root
-  and allocates the new pages; only then does it change anything. If a page
-  cannot be read or allocated, the tree is exactly as before. This needs up to
+  and allocates the new pages; only then does it log and change anything. If a
+  page cannot be read, locked or allocated, the tree is exactly as before. This needs up to
   `2 * height + 1` free frames.
 - **Deletes** remove the slot; the bytes come back when an insert compacts the
   page. Leaves are never merged, so one can be empty. Scans pass over it.
@@ -228,23 +229,88 @@ tree from pages in the buffer pool; `btree_check.c` verifies it.
   in the range their parent gives, all leaves have equal depth, and sibling
   links visit the leaves in order.
 
-### Log record
+### Write-ahead log (stage 5)
 
-| Field | Size | Meaning |
-|---|---|---|
-| lsn | 8 | byte offset in the log |
-| prev_lsn | 8 | previous record of the same transaction |
-| txn_id | 8 | |
-| type | 1 | BEGIN, UPDATE, COMMIT, ABORT, CLR, END, CHECKPOINT_BEGIN, CHECKPOINT_END |
-| page_id | 4 | UPDATE and CLR |
-| offset, length | 2 + 2 | byte range changed |
-| before, after | length each | undo writes before, redo writes after |
-| undo_next_lsn | 8 | CLR only |
-| crc32 | 4 | detects a torn final record |
+`walrus.wal` starts with a 32-byte header (magic `WALRUSLG`, version, base LSN,
+CRC32). Records follow. An LSN counts bytes from the start of the database's life
+and never goes down; a record's place in the file is its LSN minus the base LSN
+plus 32.
 
-Physiological logging: one record per page change; a split logs one record per
-page touched, inside the same transaction. Checkpoints record active
-transactions and dirty pages with their recLSN.
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 8 | lsn | the record's own LSN; tells it from bytes left over from an older log |
+| 8 | 8 | prev_lsn | previous record of the same transaction |
+| 16 | 8 | undo_next_lsn | CLR only: next record still to undo |
+| 24 | 8 | txn_id | |
+| 32 | 4 | length | of the whole record |
+| 36 | 4 | page_id | UPDATE and CLR; 0 is the file header |
+| 40 | 1 | type | BEGIN, UPDATE, COMMIT, ABORT, CLR, END (stage 6: CHECKPOINT_BEGIN, CHECKPOINT_END) |
+| 42 | 2 | ranges | how many byte ranges follow |
+| 44 | | ranges | each: offset (2), length (2), before (UPDATE only), after |
+| end | 4 | crc32 | detects a torn final record |
+
+There is one record per page change. An insert touches three places on a page
+(header, slots, cells), so a record holds a list of changed ranges instead of one
+long one. A split logs one record per page touched, inside the same transaction.
+Records for new pages hold the whole page, because after a power failure the
+space a file has just grown into can contain anything.
+
+- **Appending** copies the record into memory. `wdb_log_flush(lsn)` writes and
+  syncs. Threads that commit at the same moment share a sync: whoever waited finds
+  its record already durable. (Stage 7 adds a flusher thread on top.)
+- **End of the log.** At open, records are checked one by one; the log ends before
+  the first that is short, has the wrong LSN or fails its CRC32.
+- **Failures.** A failed sync stops the process (exit 87). A failed write stops the
+  engine: every later call returns `WDB_IO`, and by the WAL rule no page reaches
+  the data file any more. The database has to be reopened.
+- **Emptying it.** `wdb_sync` and `wdb_close` flush the log, write every changed
+  page, store the end of the log as `checkpoint_lsn` in the data file header, and
+  cut the log back to its header with that LSN as the new base. With a transaction
+  open that has changes, `wdb_sync` keeps the log, since undo needs it.
+- **After a crash.** If the log has records past `checkpoint_lsn`, open returns
+  `WDB_NEEDS_RECOVERY` and touches nothing. Stage 6 replaces that with recovery.
+
+### Transactions (stage 5)
+
+`txn.c` runs tree operations with hooks: the tree asks before it uses a page
+(`claim`) and reports every page change before making it (`log`).
+
+- **Undo is physical.** `wdb_abort` walks the `prev_lsn` chain and puts the before
+  bytes back, newest first, splits included. Every page ends up byte for byte as
+  it was, except for `page_lsn` and the checksum. Each step is logged as a CLR.
+- **Key locks** (strict 2PL) isolate transactions: shared to read, exclusive to
+  write, held until the transaction is over and durable.
+- **Page locks** make physical undo right: putting old bytes back must not wipe out
+  another transaction's change to the same page. A writer locks each page it
+  changes, and page 0 if it splits one. They are released as soon as the COMMIT
+  record is in the log, before the sync, because from then on the transaction
+  cannot roll back, and whoever builds on it has a later COMMIT record.
+- **What that costs.** Two open transactions cannot both write keys on the same
+  4 KB page, and only one at a time can split pages. Readers are not affected.
+  Berkeley DB's B-trees lock pages in the same way. The alternative is logical
+  undo (undoing an insert with a delete), which allows more concurrency and needs
+  a more complicated recovery. It is a stretch goal.
+- **Scans** in a transaction take shared page locks on the leaves they read, so no
+  key can appear in or vanish from a range already scanned. Outside a transaction
+  a scan waits for leaves with uncommitted changes, but keeps no locks. Either way
+  it returns only what is durable.
+- **Waiting.** Nobody waits for a lock while holding the tree lock: the operation
+  backs out unchanged, waits, and starts again. Requests queue first come first
+  served. There is no deadlock detection; a wait ends after `lock_timeout_ms` with
+  `WDB_LOCK_TIMEOUT`.
+- **Lock order.** A writer locks the leaf page, then the key, so transactions that
+  write in ascending key order do not deadlock, apart from page splits.
+- **Failed calls** change nothing and leave the transaction open.
+
+How it is tested: pages are compared byte for byte after a rollback, with splits
+and with a cache so small that uncommitted pages go to disk and back. A minimal
+replay in `test_txn.c` rebuilds the data file from the log, from an old copy and
+after `kill -9` and failpoint crashes, and finds every acknowledged commit, no
+half transaction, and no page newer than the log.
+
+Known limit: a power failure can tear a 4 KB page write in half. The checksum
+detects that, but the log cannot rebuild such a page. PostgreSQL logs full page
+images to handle it.
 
 ## Stages and gates
 
@@ -264,7 +330,7 @@ Each stage ends with a gate: its tests pass and it can be demoed.
    in-memory reference, `btree_check` every 1,000 ops, varied key orders.
 4. **Public API and shell** (done). `walrus.h` single-op calls, walrus-shell,
    walrus-import, walrusdb adapter in walrus-bench. *Gate:* first demo.
-5. **WAL, transactions, key locks.** LSNs, WAL rule in the buffer pool,
+5. **WAL, transactions, key locks** (done). LSNs, WAL rule in the buffer pool,
    begin/commit/abort, shared/exclusive key locks with timeout. Tests: abort
    restores every byte; ported banking transfer tests conserve the total.
 6. **ARIES recovery and checkpoints.** Analysis, redo, undo, CLRs, fuzzy
@@ -275,7 +341,7 @@ Each stage ends with a gate: its tests pass and it can be demoed.
 8. **Benchmarks and write-up.** Full suite, charts, README results, recorded
    crash demo.
 
-Stretch: latch crabbing, page merges, overflow pages, MVCC, multiple trees per
+Stretch: logical undo (to drop page locks), latch crabbing, page merges, overflow pages, MVCC, multiple trees per
 file, an epoll TCP server reusing the banking project's `net.c`.
 
 ## Benchmarks

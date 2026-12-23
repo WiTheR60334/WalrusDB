@@ -2,7 +2,7 @@
 #
 #   make              build the engine library, tools and benchmark
 #   make test         build and run the unit tests and the tool tests
-#   make test-crash   crash/recovery tests (filled in from stage 5)
+#   make test-crash   crash/recovery tests (filled in from stage 6)
 #   make bench        quick benchmark smoke run (see bench/run_bench.sh for the full suite)
 #   make asan         the same tests under AddressSanitizer + UndefinedBehaviorSanitizer
 #   make tsan         the same tests under ThreadSanitizer
@@ -22,11 +22,13 @@ ENGINE_SRC := src/common/io.c src/common/failpoint.c \
               src/storage/crc32.c src/storage/disk.c \
               src/buffer/replacer_lru.c src/buffer/bufpool.c \
               src/btree/node.c src/btree/btree.c src/btree/btree_check.c \
-              src/btree/btree_dump.c src/walrus.c
+              src/btree/btree_dump.c src/wal/logrec.c src/wal/log.c \
+              src/txn/lockmgr.c src/txn/txn.c src/walrus.c
 ENGINE_OBJ := $(ENGINE_SRC:%.c=$(BUILD)/%.o)
 LIB        := $(BUILD)/libwalrus.a
 
-UNIT_TESTS := test_io test_failpoint test_disk test_bufpool test_node test_btree test_walrus
+UNIT_TESTS := test_io test_failpoint test_disk test_bufpool test_node test_btree \
+              test_wal test_lockmgr test_txn test_transactions test_walrus
 UNIT_BINS  := $(UNIT_TESTS:%=$(BUILD)/tests/%)
 
 TOOLS      := walrus-shell walrus-import
@@ -65,7 +67,7 @@ test: $(UNIT_BINS) $(TOOL_BINS)
 	@echo "== tests/tools/test_tools.sh"; tests/tools/test_tools.sh $(BUILD)
 
 test-crash:
-	@echo "test-crash: no crash tests yet; they arrive with the WAL in stage 5"
+	@echo "test-crash: no crash tests yet; they arrive with recovery in stage 6"
 
 bench: $(BENCH_BIN)
 	$(BENCH_BIN) --keys 20000 --ops 1000 --runs 1

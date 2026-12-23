@@ -15,6 +15,7 @@ struct wdb_btree {
     pthread_rwlock_t lock; /* the tree-wide lock */
     wdb_pgno root;         /* same as in the file header */
     uint32_t height;       /* 1 = the root is a leaf */
+    unsigned char *scratch; /* room for a few page images; only the writer uses it */
 };
 
 #endif
