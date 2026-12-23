@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "btree/btree.h"
 #include "buffer/bufpool.h"
@@ -12,13 +13,12 @@
 #include "storage/disk.h"
 #include "txn/txn.h"
 #include "wal/log.h"
+#include "wal/recovery.h"
 
 #define DEFAULT_CACHE_PAGES 2048
 #define MIN_CACHE_PAGES 64
 #define DEFAULT_LOCK_TIMEOUT_MS 1000
-
-/* Internal code, next to those of the layers below. */
-#define NEEDS_RECOVERY -60
+#define DEFAULT_CHECKPOINT_MB 16
 
 _Static_assert(WDB_KEY_MAX == WDB_MAX_KEY && WDB_VALUE_MAX == WDB_MAX_VAL,
                "walrus.h must state the engine's limits");
@@ -29,6 +29,8 @@ struct wdb {
     wdb_btree *tree;
     wdb_log *log;
     wdb_txnmgr *txns;
+    wdb_recovery_info recovery; /* all 0 if there was nothing to recover */
+    double recovery_ms;
 };
 
 /* An iterator is a transaction cursor; the public name hides the type. */
@@ -50,7 +52,6 @@ static int public_rc(int rc) {
     case WDB_LOG_NOMEM:
     case WDB_LOCK_NOMEM: return WDB_NOMEM;
     case WDB_LOCK_TIMED_OUT: return WDB_LOCK_TIMEOUT;
-    case NEEDS_RECOVERY: return WDB_NEEDS_RECOVERY;
     default: return WDB_IO;
     }
 }
@@ -68,9 +69,6 @@ const char *wdb_strerror(int rc) {
     case WDB_FULL: return "the database file is full";
     case WDB_NOMEM: return "out of memory";
     case WDB_LOCK_TIMEOUT: return "timed out waiting for another transaction";
-    case WDB_NEEDS_RECOVERY:
-        return "the database was not closed properly and needs crash recovery, which this version "
-               "does not have yet";
     default: return "unknown error";
     }
 }
@@ -103,45 +101,60 @@ static void drop(wdb *db) {
     free(db);
 }
 
-static int open_layers(wdb *db, const char *dir, size_t pages, unsigned timeout_ms) {
-    size_t path_size = strlen(dir) + sizeof("/walrus.wal");
+static int recover(wdb *db) {
+    struct timespec from, to;
+    clock_gettime(CLOCK_MONOTONIC, &from);
+    int rc = wdb_recover(db->pool, db->log, wdb_disk_checkpoint_lsn(db->disk), &db->recovery);
+    clock_gettime(CLOCK_MONOTONIC, &to);
+    db->recovery_ms = (double)(to.tv_sec - from.tv_sec) * 1e3 +
+                      (double)(to.tv_nsec - from.tv_nsec) / 1e6;
+    return rc;
+}
+
+static int open_layers(wdb *db, const char *dir, const wdb_options *opt) {
+    uint64_t checkpoint_bytes = (uint64_t)opt->checkpoint_mb << 20;
+    size_t path_size = strlen(dir) + sizeof("/walrus.db");
     char *path = malloc(path_size);
     if (!path) return WDB_BP_NOMEM;
     int pending = 0;
     snprintf(path, path_size, "%s/walrus.db", dir);
     int rc = wdb_disk_open(path, WDB_DISK_CREATE, &db->disk);
     if (rc == WDB_DISK_OK) {
-        snprintf(path, path_size, "%s/walrus.wal", dir);
-        rc = wdb_log_open(path, wdb_disk_checkpoint_lsn(db->disk), &db->log, &pending);
+        /* Four files per checkpoint: dropping whole ones leaves little behind. */
+        snprintf(path, path_size, "%s/walrus", dir);
+        rc = wdb_log_open(path, checkpoint_bytes / 4, wdb_disk_checkpoint_lsn(db->disk), &db->log,
+                          &pending);
     }
     free(path);
-    if (rc != WDB_LOG_OK) return rc;
-    if (pending) return NEEDS_RECOVERY;
-
-    rc = wdb_bp_create(db->disk, pages, &db->pool);
+    if (rc == WDB_LOG_OK) rc = wdb_bp_create(db->disk, opt->cache_pages, &db->pool);
     if (rc != WDB_BP_OK) return rc;
     wdb_bp_set_wal_hook(db->pool, log_before_page, db->log);
+    if (pending) rc = recover(db);
+    if (rc != WDB_BP_OK) return rc;
+
     int is_new = wdb_disk_root(db->disk) == WDB_PGNO_NONE;
     rc = wdb_bt_open(db->pool, &db->tree);
     /* Making the first, empty leaf is not logged, so it has to be in the file
      * before anything that is. */
     if (rc == WDB_BT_OK && is_new) rc = wdb_bt_flush(db->tree);
     if (rc != WDB_BT_OK) return rc;
-    return wdb_txnmgr_create(db->tree, db->log, timeout_ms, &db->txns);
+    return wdb_txnmgr_create(db->tree, db->log, opt->lock_timeout_ms, checkpoint_bytes, &db->txns);
 }
 
 int wdb_open(const char *dir, const wdb_options *opt, wdb **out) {
     *out = NULL;
     if (!dir || !*dir) return WDB_INVALID;
-    size_t pages = opt && opt->cache_pages ? opt->cache_pages : DEFAULT_CACHE_PAGES;
-    if (pages < MIN_CACHE_PAGES) pages = MIN_CACHE_PAGES;
-    unsigned timeout = opt && opt->lock_timeout_ms ? opt->lock_timeout_ms : DEFAULT_LOCK_TIMEOUT_MS;
+    wdb_options o = opt ? *opt : (wdb_options){ 0 };
+    if (!o.cache_pages) o.cache_pages = DEFAULT_CACHE_PAGES;
+    if (o.cache_pages < MIN_CACHE_PAGES) o.cache_pages = MIN_CACHE_PAGES;
+    if (!o.lock_timeout_ms) o.lock_timeout_ms = DEFAULT_LOCK_TIMEOUT_MS;
+    if (!o.checkpoint_mb) o.checkpoint_mb = DEFAULT_CHECKPOINT_MB;
 
     int rc = make_dir(dir);
     if (rc != WDB_OK) return rc;
     wdb *db = calloc(1, sizeof(*db));
     if (!db) return WDB_NOMEM;
-    rc = open_layers(db, dir, pages, timeout);
+    rc = open_layers(db, dir, &o);
     if (rc != WDB_BT_OK) {
         int saved = errno;
         drop(db);
@@ -241,6 +254,11 @@ int wdb_get_stats(wdb *db, wdb_stats *out) {
         .log_bytes = log.bytes,
         .log_syncs = log.syncs,
         .commits = wdb_txnmgr_commits(db->txns),
+        .checkpoints = wdb_txnmgr_checkpoints(db->txns),
+        .recovered_bytes = db->recovery.log_bytes,
+        .recovered_changes = db->recovery.redone,
+        .rolled_back = db->recovery.rolled_back,
+        .recovery_ms = db->recovery_ms,
     };
     return WDB_OK;
 }

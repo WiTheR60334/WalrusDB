@@ -1,9 +1,12 @@
-/* Log manager: the append-only file walrus.wal.
+/* Log manager: the append-only log, in the files walrus-<base LSN>.wal.
  *
  * An LSN is a record's position in the log, counted in bytes from the start of
- * the database's life. It never goes down. The file holds the log from its base
- * LSN on: a 32-byte file header stating the base, then the records. After a
- * checkpoint the older records are dropped and the base moves up.
+ * the database's life. It never goes down. The log is cut into segments so that
+ * its old end can be deleted. Each is a file with a 32-byte header stating the
+ * LSN of its first record, then records. A record is never split over two. A
+ * segment is complete and synced before the next one is created, so only the last
+ * one can have a torn end. (Stage 5 had a single file, walrus.wal. It is still
+ * accepted as a segment.)
  *
  * Appending copies the record into memory. It becomes durable when wdb_log_flush
  * writes and syncs it. Threads that flush at the same time share one sync.
@@ -14,7 +17,8 @@
  * file either. What was durable before stays so; the database has to be
  * reopened.
  *
- * Thread-safe, except for open, reset and close.
+ * Thread-safe, except for open, reset and close. wdb_log_drop_before may run
+ * beside anything but reads of what it drops.
  */
 #ifndef WALRUS_LOG_H
 #define WALRUS_LOG_H
@@ -30,6 +34,7 @@ typedef struct wdb_log wdb_log;
 #define WDB_LOG_IO      -50 /* a system call failed, now or earlier */
 #define WDB_LOG_CORRUPT -51 /* not a log file, or no whole record at that LSN */
 #define WDB_LOG_NOMEM   -52
+#define WDB_LOG_EOF     -53 /* a scan has reached the end */
 
 #define WDB_LOG_FILE_HEADER 32 /* also the LSN of a new database's first record */
 
@@ -38,14 +43,16 @@ typedef struct {
     uint64_t bytes; /* records in the log now, in memory or on disk */
 } wdb_log_stats;
 
-/* Open the log at path, creating it if it does not exist.
+/* Open the log whose files start with path ("dir/walrus"), or create an empty
+ * one. A segment that has reached segment_size bytes is followed by a new one.
  *
- * checkpoint_lsn comes from the data file: every change before it is already
- * there. Records are checked from the start up to the first one that is missing,
- * torn or damaged, which is where the log ends. If records from checkpoint_lsn
- * on exist, *pending is set to 1, the file is left untouched, and nothing may be
- * appended: the database needs recovery. */
-int wdb_log_open(const char *path, uint64_t checkpoint_lsn, wdb_log **out, int *pending);
+ * checkpoint_lsn comes from the data file. Records are checked from the start up
+ * to the first one that is missing, torn or damaged, which is where the log ends;
+ * anything after it is cut off. If there are records from checkpoint_lsn on,
+ * *pending is set to 1: the database needs recovery. Otherwise the data file has
+ * everything, and the log starts out empty. */
+int wdb_log_open(const char *path, uint64_t segment_size, uint64_t checkpoint_lsn, wdb_log **out,
+                 int *pending);
 
 /* Close without writing. Flush first. */
 void wdb_log_close(wdb_log *log);
@@ -75,11 +82,22 @@ int  wdb_log_stopped(wdb_log *log);
  * bytes; rec points into it. */
 int wdb_log_read(wdb_log *log, uint64_t lsn, unsigned char *buf, wdb_logrec *rec);
 
-uint64_t wdb_log_base(wdb_log *log); /* LSN of the first record in the file */
+uint64_t wdb_log_base(wdb_log *log); /* LSN of the oldest record kept */
 uint64_t wdb_log_end(wdb_log *log);  /* LSN the next record will get */
 
-/* Drop every record. Only after a checkpoint at wdb_log_end, with everything
- * flushed and no other thread using the log. */
+/* Read the records in order, much faster than one by one. Only for records that
+ * were there when the log was opened, and not beside anything that drops them. */
+typedef struct wdb_log_scan wdb_log_scan;
+int  wdb_log_scan_open(wdb_log *log, uint64_t lsn, wdb_log_scan **out);
+/* Returns WDB_LOG_EOF after the last. rec is valid until the next call. */
+int  wdb_log_scan_next(wdb_log_scan *s, wdb_logrec *rec);
+void wdb_log_scan_close(wdb_log_scan *s);
+
+/* Delete the segments that only hold records before lsn. */
+int wdb_log_drop_before(wdb_log *log, uint64_t lsn);
+
+/* Drop every record. Only with everything flushed, wdb_log_end recorded as the
+ * checkpoint, and no other thread using the log. */
 int wdb_log_reset(wdb_log *log);
 
 void wdb_log_get_stats(wdb_log *log, wdb_log_stats *out);

@@ -95,7 +95,7 @@ a transaction is already open; commit or abort it first
 OK
 transaction not committed: rolled back 1 change' "$got"
 expect "and it is undone" 't2 kept' "$(run "$tmp/txn.db" <<<'scan')"
-contains ".stats log line" '^log 0\.0 MB since checkpoint \| commits 1 \| fsyncs [1-9]$' \
+contains ".stats log line" '^log 0\.0 MB \| commits 1 \| fsyncs [1-9] \| checkpoints 0$' \
     "$(printf 'put x y\n.stats\n' | run "$tmp/txn.db")"
 
 # A plain kill ends the shell but still closes the database properly.
@@ -105,13 +105,42 @@ pid=$!
 exec 8>"$tmp/in"
 printf 'put a b\nbegin\nput a c\n' >&8
 for _ in $(seq 1 200); do
-    [ "$(stat -c %s "$tmp/term.db/walrus.wal" 2>/dev/null || echo 0)" -gt 32 ] && break
+    [ "$(cat "$tmp"/term.db/*.wal 2>/dev/null | wc -c)" -gt 32 ] && break
     sleep 0.05
 done
 kill -TERM "$pid"
 exec 8>&-
 wait "$pid"
 expect "database is fine after a kill" 'a b' "$(run "$tmp/term.db" <<<'scan')"
+
+# kill -9 does not. The next start says so, and everything is in order.
+mkfifo "$tmp/in9"
+"$shell" "$tmp/kill9.db" <"$tmp/in9" >"$tmp/out9" 2>&1 &
+pid=$!
+exec 8>"$tmp/in9"
+printf 'put a b\nput c d\nbegin\nput a lost\n.sync\n' >&8
+for _ in $(seq 1 200); do
+    grep -aq lost "$tmp/kill9.db/walrus.db" 2>/dev/null && break
+    sleep 0.05
+done
+kill -KILL "$pid"
+exec 8>&-
+wait "$pid" 2>/dev/null
+cp -r "$tmp/kill9.db" "$tmp/kill9b.db"
+got=$("$build/walrus-check" "$tmp/kill9b.db"); status=$?
+expect "walrus-check after kill -9" 0 "$status"
+contains "it recovers" '^recovered after a crash: .* rolled back' "$got"
+contains "and finds nothing wrong" '^ok: 2 keys on 1 pages$' "$got"
+expect "a second check has nothing to recover" 'ok: 2 keys on 1 pages' \
+    "$("$build/walrus-check" "$tmp/kill9b.db")"
+got=$(run "$tmp/kill9.db" <<<'scan')
+contains "the shell recovers too" '^recovered after a crash: .* 1 unfinished' "$got"
+contains "with the old value" '^a b$' "$got"
+"$build/walrus-check" "$tmp/nothing" >/dev/null 2>&1; expect "nothing to check" 1 $?
+[ -e "$tmp/nothing" ]; expect "and nothing made" 1 $?
+cp -r "$tmp/kill9.db" "$tmp/bad.db"
+printf 'X' | dd of="$tmp/bad.db/walrus.db" bs=1 seek=6000 conv=notrunc 2>/dev/null
+"$build/walrus-check" "$tmp/bad.db" >/dev/null; expect "damage is found" 1 $?
 
 for bad in 'nonsense' 'get' 'get a b' 'put onlykey' 'scan a b c' '.page x' '.page 999' 'commit' 'abort'; do
     got=$(run "$db" <<<"$bad"); status=$?

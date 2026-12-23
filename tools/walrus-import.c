@@ -9,9 +9,8 @@
  * Rows are loaded in batches, each one transaction. A line that cannot be loaded
  * is reported and skipped, never cut short. After an interrupted run, pass the
  * last committed line to --resume-from to carry on after it.
- *
- * (After a crash or kill -9 the database needs recovery first, which arrives in
- * stage 6.)
+ * If the process is killed, the batch it was working on is undone the next time
+ * the database is opened.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <walrus.h>
@@ -27,8 +26,6 @@
 #include "fmt.h"
 
 #define BATCH_ROWS 10000
-/* Empty the log when it gets this big. The engine does it itself from stage 6. */
-#define MAX_LOG_BYTES (64u << 20)
 
 static volatile sig_atomic_t interrupted;
 static void on_interrupt(int sig) { (void)sig; interrupted = 1; }
@@ -87,13 +84,11 @@ static int parse_line_number(const char *s, uint64_t *out) {
 }
 
 /* Commit the batch, if there is one. */
-static int commit_batch(wdb *db, wdb_txn **batch) {
+static int commit_batch(wdb_txn **batch) {
     if (!*batch) return WDB_OK;
     int rc = wdb_commit(*batch);
     *batch = NULL;
-    wdb_stats s;
-    if (rc == WDB_OK) rc = wdb_get_stats(db, &s);
-    return rc == WDB_OK && s.log_bytes > MAX_LOG_BYTES ? wdb_sync(db) : rc;
+    return rc;
 }
 
 int main(int argc, char **argv) {
@@ -124,6 +119,8 @@ int main(int argc, char **argv) {
         fclose(in);
         return 1;
     }
+    wdb_stats stats;
+    if (wdb_get_stats(db, &stats) == WDB_OK && stats.recovered_bytes) print_recovery(stderr, &stats);
     wdb_tree_info before;
     rc = wdb_check(db, &before);
     if (rc != WDB_OK) {
@@ -183,7 +180,7 @@ int main(int argc, char **argv) {
         rows++;
         added += (uint64_t)is_new;
         if (++batch == BATCH_ROWS) {
-            rc = commit_batch(db, &txn);
+            rc = commit_batch(&txn);
             if (rc != WDB_OK) break;
             batch = 0;
             committed_line = line_no;
@@ -193,7 +190,7 @@ int main(int argc, char **argv) {
         }
     }
     int read_failed = ferror(in);
-    if (rc == WDB_OK) rc = commit_batch(db, &txn);
+    if (rc == WDB_OK) rc = commit_batch(&txn);
     else if (txn) wdb_abort(txn);
     if (rc == WDB_OK) {
         committed_rows = rows;

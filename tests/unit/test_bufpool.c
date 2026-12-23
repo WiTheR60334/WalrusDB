@@ -6,8 +6,10 @@
 
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static char tmpdir[] = "/tmp/walrus-test-bufpool-XXXXXX";
@@ -313,6 +315,125 @@ static void test_wal_hook(void) {
     CHECK(wdb_disk_close(d) == WDB_DISK_OK);
 }
 
+/* Is the only dirty page pgno, with this rec_lsn? */
+static int only_dirty(wdb_bufpool *bp, wdb_pgno pgno, uint64_t rec_lsn) {
+    wdb_dirty_page *list;
+    size_t n;
+    int ok = wdb_bp_dirty_pages(bp, &list, &n) == WDB_BP_OK &&
+             (pgno ? n == 1 && list[0].pgno == pgno && list[0].rec_lsn == rec_lsn : n == 0);
+    free(list);
+    return ok;
+}
+
+/* The list of dirty pages says since when each one is, whatever goes wrong. */
+static void test_dirty_pages(void) {
+    wdb_disk *d = make_disk("dirtylist.db", 3);
+    wdb_bufpool *bp = make_pool(d, 1);
+    struct hook_state h = { .d = d, .result = -77 };
+    wdb_bp_set_wal_hook(bp, wal_hook, &h);
+    wdb_page *pg;
+    CHECK(only_dirty(bp, 0, 0));
+    CHECK(modify(bp, 1, 100) == WDB_BP_OK && only_dirty(bp, 1, 100));
+    CHECK(modify(bp, 1, 200) == WDB_BP_OK && only_dirty(bp, 1, 100));
+    CHECK(touch(bp, 1) == 1 && only_dirty(bp, 1, 100));
+    CHECK(wdb_bp_fetch(bp, 2, &pg) == -77 && only_dirty(bp, 1, 100)); /* failed eviction */
+    CHECK(wdb_bp_flush_pages(bp) == -77 && only_dirty(bp, 1, 100));   /* failed flush */
+    CHECK(wdb_bp_flush_all(bp) == -77 && only_dirty(bp, 1, 100));
+    h.result = 0;
+    CHECK(wdb_bp_flush_pages(bp) == WDB_BP_OK && only_dirty(bp, 0, 0) && on_disk(d, 1, 200));
+    CHECK(modify(bp, 1, 300) == WDB_BP_OK && only_dirty(bp, 1, 300));
+    CHECK(wdb_bp_fetch(bp, 2, &pg) == WDB_BP_OK && only_dirty(bp, 0, 0));
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+struct lister { wdb_bufpool *bp; atomic_int in_hook, listed, ok, may_go; };
+
+static int slow_hook(void *ctx, uint64_t lsn) {
+    struct lister *l = ctx;
+    (void)lsn;
+    atomic_store(&l->in_hook, 1);
+    while (!atomic_load(&l->may_go)) sched_yield();
+    return 0;
+}
+
+static void *list_dirty(void *arg) {
+    struct lister *l = arg;
+    while (!atomic_load(&l->in_hook)) sched_yield();
+    atomic_store(&l->ok, only_dirty(l->bp, 0, 0));
+    atomic_store(&l->listed, 1);
+    return NULL;
+}
+
+static void *let_go(void *arg) {
+    struct lister *l = arg;
+    while (!atomic_load(&l->in_hook)) sched_yield();
+    nanosleep(&(struct timespec){ .tv_nsec = 50000000 }, NULL);
+    if (atomic_load(&l->listed)) atomic_store(&l->ok, -1); /* too early: not on disk yet */
+    atomic_store(&l->may_go, 1);
+    return NULL;
+}
+
+/* A page on its way out is not called clean before it has been written. */
+static void test_dirty_pages_waits_for_eviction(void) {
+    wdb_disk *d = make_disk("evicting.db", 2);
+    wdb_bufpool *bp = make_pool(d, 1);
+    struct lister l = { .bp = bp };
+    wdb_bp_set_wal_hook(bp, slow_hook, &l);
+    CHECK(modify(bp, 1, 111) == WDB_BP_OK);
+    pthread_t a, b;
+    CHECK(pthread_create(&a, NULL, list_dirty, &l) == 0);
+    CHECK(pthread_create(&b, NULL, let_go, &l) == 0);
+    CHECK(touch(bp, 2) == 0);
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+    CHECK(atomic_load(&l.listed) && atomic_load(&l.ok) == 1);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
+static void test_patch(void) {
+    wdb_disk *d = make_disk("patch.db", 3);
+    wdb_bufpool *bp = make_pool(d, 4);
+    static unsigned char bytes[WDB_PAGE_SIZE];
+    memset(bytes, 0x5A, sizeof(bytes));
+    wdb_patch two[] = { { 100, 3, bytes }, { 4090, 6, bytes } }, bad = { 4090, 7, bytes };
+    wdb_page *pg;
+    CHECK(modify(bp, 1, 50) == WDB_BP_OK);
+    CHECK(wdb_bp_patch(bp, 1, two, 2, 40, WDB_PATCH_REDO) == WDB_BP_NOT_NEEDED);
+    CHECK(wdb_bp_patch(bp, 1, two, 2, 50, WDB_PATCH_REDO) == WDB_BP_NOT_NEEDED);
+    CHECK(wdb_bp_patch(bp, 1, &bad, 1, 60, 0) == WDB_DISK_INVAL);
+    CHECK(wdb_bp_patch(bp, 9, two, 2, 60, 0) == WDB_DISK_RANGE);
+    CHECK(wdb_bp_fetch(bp, 1, &pg) == WDB_BP_OK && body_is(wdb_page_data(pg), 50));
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+    CHECK(wdb_bp_patch(bp, 1, two, 2, 60, WDB_PATCH_REDO) == WDB_BP_OK);
+    CHECK(wdb_bp_fetch(bp, 1, &pg) == WDB_BP_OK);
+    const unsigned char *p = wdb_page_data(pg);
+    CHECK(wdb_get64(p, WDB_PG_LSN) == 60 && memcmp(p + 100, bytes, 3) == 0 && p[103] != 0x5A &&
+          p[99] != 0x5A && memcmp(p + 4090, bytes, 6) == 0);
+    CHECK(wdb_bp_unpin(bp, pg, 0) == WDB_BP_OK);
+
+    /* a whole page needs no readable old one */
+    int fd = open(path, O_RDWR);
+    CHECK(fd >= 0 && wdb_pwrite_full(fd, bytes, 100, 3 * WDB_PAGE_SIZE) == WDB_IO_OK);
+    close(fd);
+    wdb_patch whole = { WDB_PG_HEADER_SIZE, WDB_PAGE_SIZE - WDB_PG_HEADER_SIZE, bytes };
+    CHECK(wdb_bp_patch(bp, 3, two, 2, 70, WDB_PATCH_REDO) == WDB_DISK_CORRUPT);
+    CHECK(wdb_bp_patch(bp, 3, &whole, 1, 70, WDB_PATCH_REDO | WDB_PATCH_WHOLE) == WDB_BP_OK);
+    CHECK(wdb_bp_flush_all(bp) == WDB_BP_OK);
+
+    /* a header that counts fewer pages takes the others out of the pool */
+    unsigned char count[4];
+    wdb_put32(count, 0, 2);
+    wdb_patch shorter = { WDB_HDR_PAGE_COUNT, 4, count };
+    CHECK(wdb_bp_patch(bp, 0, &shorter, 1, 80, 0) == WDB_BP_OK && wdb_bp_page_count(bp) == 2);
+    CHECK(wdb_bp_patch(bp, 0, &shorter, 1, 80, WDB_PATCH_REDO) == WDB_BP_NOT_NEEDED);
+    CHECK(stats(bp).resident == 1 && wdb_bp_fetch(bp, 3, &pg) == WDB_DISK_RANGE);
+    CHECK(wdb_bp_destroy(bp) == WDB_BP_OK);
+    CHECK(wdb_disk_close(d) == WDB_DISK_OK);
+}
+
 struct racer { wdb_bufpool *bp; int calls; };
 
 static int modify_during_write(void *ctx, uint64_t lsn) {
@@ -443,6 +564,9 @@ int main(void) {
     RUN(test_free_page);
     RUN(test_failed_read_releases_the_frame);
     RUN(test_wal_hook);
+    RUN(test_dirty_pages);
+    RUN(test_dirty_pages_waits_for_eviction);
+    RUN(test_patch);
     RUN(test_change_during_flush_stays_dirty);
     RUN(test_concurrent_random_pages);
 

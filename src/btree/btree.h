@@ -63,16 +63,21 @@ void wdb_bt_unlock(wdb_btree *t);
 /* (locked) Write every changed page and sync the data file. */
 int wdb_bt_flush(wdb_btree *t);
 
-/* (locked) Record in the file header that every change before lsn is in the data
- * file. Only after a wdb_bt_flush that succeeded. */
+/* Write every page that was dirty when the call started, and sync them. Takes no
+ * tree lock and may run beside anything. */
+int wdb_bt_flush_pages(wdb_btree *t);
+
+/* (locked) See wdb_bp_dirty_pages. */
+int wdb_bt_dirty_pages(wdb_btree *t, wdb_dirty_page **out, size_t *n);
+
+/* (locked) Record in the file header that recovery has to read the log from lsn
+ * on, and sync the data file. */
 int wdb_bt_set_checkpoint(wdb_btree *t, uint64_t lsn);
 
-/* (locked, exclusive) Overwrite len bytes of page pgno at off and set its
- * page_lsn: one step of undoing or redoing a logged change. Page 0 is the file
- * header. The tree is only sound again once every page of an operation has been
- * dealt with. */
-int wdb_bt_patch(wdb_btree *t, wdb_pgno pgno, unsigned off, const void *bytes, unsigned len,
-                 uint64_t lsn);
+/* (locked, exclusive) wdb_bp_patch: one step of undoing a logged change. The tree
+ * is only sound again once every page of an operation has been dealt with. */
+int wdb_bt_patch(wdb_btree *t, wdb_pgno pgno, const wdb_patch *patches, size_t n, uint64_t lsn,
+                 int flags);
 
 /* In all of these, h may be NULL: no claims and no logging. */
 

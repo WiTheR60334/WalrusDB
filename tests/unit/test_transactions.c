@@ -492,40 +492,64 @@ static void test_mixed_threads(void) {
 
 /* ---------- after a crash ---------- */
 
-/* Until stage 6 a database that needs recovery is refused, and left alone. */
-static void test_crash_is_noticed(void) {
+/* A process that dies without closing: what it committed is there, what it did
+ * not is gone, and the statistics say what opening had to do. */
+static void test_reopen_after_a_crash(void) {
     const char *dir = db_dir("crash");
-    char file[2][300], before[2][3][64];
-    snprintf(file[0], sizeof(file[0]), "%s/walrus.db", dir);
-    snprintf(file[1], sizeof(file[1]), "%s/walrus.wal", dir);
-    fflush(NULL);
-    for (int with_changes = 0; with_changes < 2; with_changes++) {
+    wdb *db;
+    wdb_stats s;
+    for (int round = 0; round < 3; round++) {
+        fflush(NULL);
         pid_t pid = fork();
         if (pid == 0) {
-            wdb *db;
+            wdb_txn *t, *t2;
+            char v[2] = { (char)('0' + round), 0 };
             if (wdb_open(dir, NULL, &db) != WDB_OK) _exit(1);
-            if (with_changes && put(db, NULL, "k", "v") != WDB_OK) _exit(2);
+            if (round && (put(db, NULL, "k", v) != WDB_OK || wdb_begin(db, &t) != WDB_OK ||
+                          put(db, t, "m", v) != WDB_OK || wdb_commit(t) != WDB_OK)) _exit(2);
+            if (round == 2) {
+                if (wdb_begin(db, &t) != WDB_OK || put(db, t, "k", "x") != WDB_OK) _exit(3);
+                if (wdb_delete(db, t, "m", 1) != WDB_OK || wdb_sync(db) != WDB_OK) _exit(4);
+                if (wdb_begin(db, &t2) != WDB_OK) _exit(5);
+            }
             _exit(0); /* without closing */
         }
         int status = -1;
         waitpid(pid, &status, 0);
         CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-        wdb *db;
-        if (!with_changes) { /* nothing was lost, so nothing is wrong */
-            CHECK(wdb_open(dir, NULL, &db) == WDB_OK && wdb_close(db) == WDB_OK);
-            continue;
-        }
-        for (int i = 0; i < 3; i++) {
-            for (int f = 0; f < 2; f++) {
-                struct stat st;
-                CHECK(stat(file[f], &st) == 0);
-                snprintf(before[f][i], 64, "%ld %ld.%ld", (long)st.st_size, (long)st.st_mtim.tv_sec,
-                         st.st_mtim.tv_nsec);
-                CHECK(strcmp(before[f][i], before[f][0]) == 0);
-            }
-            CHECK(wdb_open(dir, NULL, &db) == WDB_NEEDS_RECOVERY && db == NULL);
-        }
+        CHECK(wdb_open(dir, NULL, &db) == WDB_OK && wdb_get_stats(db, &s) == WDB_OK);
+        CHECK((s.recovered_bytes > 0) == (round > 0));
+        CHECK((s.recovered_changes > 0) == (round == 1)); /* in round 2 wdb_sync saved it all */
+        CHECK(s.rolled_back == (round == 2) && s.recovery_ms >= 0 && s.log_bytes == 0);
+        char want[2] = { (char)('0' + round), 0 };
+        CHECK(is(db, NULL, "k", round ? want : NULL) && is(db, NULL, "m", round ? want : NULL));
+        CHECK(wdb_close(db) == WDB_OK);
     }
+    CHECK(wdb_open(dir, NULL, &db) == WDB_OK && wdb_get_stats(db, &s) == WDB_OK);
+    CHECK(s.recovered_bytes == 0 && s.rolled_back == 0 && is(db, NULL, "k", "2"));
+    CHECK(wdb_close(db) == WDB_OK);
+}
+
+/* The log stays short by itself, even while a transaction is open. */
+static void test_checkpoint_mb(void) {
+    wdb *db;
+    wdb_txn *t;
+    wdb_stats s;
+    char k[16], v[WDB_VALUE_MAX] = { 0 };
+    CHECK(wdb_open(db_dir("mb"), &(wdb_options){ .checkpoint_mb = 1 }, &db) == WDB_OK);
+    CHECK(wdb_begin(db, &t) == WDB_OK);
+    int ok = 1;
+    for (int i = 0; i < 9000; i++) {
+        if (i % 1000 == 999) {
+            CHECK(wdb_commit(t) == WDB_OK && wdb_begin(db, &t) == WDB_OK);
+            CHECK(wdb_get_stats(db, &s) == WDB_OK && s.log_bytes < (6u << 20));
+        }
+        snprintf(k, sizeof(k), "%06d", i);
+        ok &= wdb_put(db, t, k, 6, v, sizeof(v)) == WDB_OK;
+    }
+    CHECK(ok && s.checkpoints >= 5);
+    wdb_abort(t);
+    CHECK(wdb_close(db) == WDB_OK);
 }
 
 /* The disk refuses to grow the log: the commit fails, and so does everything
@@ -561,7 +585,9 @@ static void test_failed_log_write_stops_the_engine(void) {
     waitpid(pid, &status, 0);
     CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
     wdb *db;
-    CHECK(wdb_open(dir, NULL, &db) == WDB_NEEDS_RECOVERY);
+    CHECK(wdb_open(dir, NULL, &db) == WDB_OK);
+    CHECK(is(db, NULL, "a", "1") && is(db, NULL, "b", NULL) && is(db, NULL, "big", NULL));
+    CHECK(wdb_close(db) == WDB_OK);
 }
 
 int main(void) {
@@ -575,7 +601,8 @@ int main(void) {
     RUN(test_threaded_transfers);
     RUN(test_transfers_from_two_processes);
     RUN(test_mixed_threads);
-    RUN(test_crash_is_noticed);
+    RUN(test_reopen_after_a_crash);
+    RUN(test_checkpoint_mb);
     RUN(test_failed_log_write_stops_the_engine);
 
     char cmd[300];

@@ -1,11 +1,12 @@
 /* Transactions from the inside: that a rollback restores the pages byte for byte,
- * that no page gets ahead of the log, and that the log alone is enough to put a
- * crashed database right. (Doing that for real is stage 6. The replay here is
- * a minimal one, to prove that everything it needs is in the log.) */
+ * that no page gets ahead of the log, and that recovery puts a crashed database
+ * right. To check recovery there is a second, minimal one here (replay), which
+ * works on the files alone and must arrive at the same pages. */
 #define _POSIX_C_SOURCE 200809L
 #include <walrus.h>
 
 #include "../../src/txn/txn.h"
+#include "../../src/wal/recovery.h"
 #include "../../src/common/failpoint.h"
 #include "check.h"
 
@@ -48,17 +49,34 @@ static const char *path(const char *name, const char *ext) {
     return p[i];
 }
 
-/* Returns 0, or -1 if anything fails or the log is not empty. */
-static int env_open(env *e, const char *name, size_t frames) {
+/* Path of name's log, without what follows in the file names. */
+static const char *log_path(const char *name) {
+    static char p[256];
+    snprintf(p, sizeof(p), "%s/%s", tmpdir, name);
+    return p;
+}
+
+/* Automatic checkpoints, and the size of a log file. */
+static uint64_t checkpoint_bytes = 0, segment_size = 1u << 30;
+
+/* Returns 0, or -1 if anything fails or, with info = NULL, if there is something
+ * to recover. */
+static int env_open_or_recover(env *e, const char *name, size_t frames, wdb_recovery_info *info) {
     int pending;
     memset(e, 0, sizeof(*e));
-    if (wdb_disk_open(path(name, "db"), WDB_DISK_CREATE, &e->disk) != WDB_DISK_OK ||
-        wdb_log_open(path(name, "wal"), wdb_disk_checkpoint_lsn(e->disk), &e->log, &pending) != 0 ||
-        pending || wdb_bp_create(e->disk, frames, &e->pool) != 0)
+    if (wdb_disk_open(path(name, "db"), WDB_DISK_CREATE, &e->disk) != WDB_DISK_OK) return -1;
+    uint64_t checkpoint = wdb_disk_checkpoint_lsn(e->disk);
+    if (wdb_log_open(log_path(name), segment_size, checkpoint, &e->log, &pending) != 0 ||
+        (pending && !info) || wdb_bp_create(e->disk, frames, &e->pool) != 0)
         return -1;
     wdb_bp_set_wal_hook(e->pool, hook, e->log);
+    if (pending && wdb_recover(e->pool, e->log, checkpoint, info) != 0) return -1;
     if (wdb_bt_open(e->pool, &e->tree) != 0 || wdb_bt_flush(e->tree) != 0) return -1;
-    return wdb_txnmgr_create(e->tree, e->log, 100, &e->m);
+    return wdb_txnmgr_create(e->tree, e->log, 100, checkpoint_bytes, &e->m);
+}
+
+static int env_open(env *e, const char *name, size_t frames) {
+    return env_open_or_recover(e, name, frames, NULL);
 }
 
 /* Throw everything in memory away, as a crash does. */
@@ -328,7 +346,7 @@ static void change(int fd, const wdb_logrec *rec, uint64_t lsn, int undo) {
     write_page(fd, rec->page, page);
 }
 
-/* Bring name.db up to date from name.wal: repeat every change that is missing,
+/* Bring name.db up to date from its log, which must not have checkpoints in it: repeat every change that is missing,
  * then undo transactions that did not finish. Returns the number of those, or
  * -1 if the files do not fit together. */
 static int replay(const char *name) {
@@ -336,7 +354,7 @@ static int replay(const char *name) {
     unsigned char page[WDB_PAGE_SIZE], buf[WDB_LOGREC_MAX];
     if (fd < 0 || pread(fd, page, WDB_PAGE_SIZE, 0) != WDB_PAGE_SIZE) return -1;
     wdb_log *log;
-    if (wdb_log_open(path(name, "wal"), wdb_get64(page, WDB_HDR_CHECKPOINT_LSN), &log, &pending) != 0)
+    if (wdb_log_open(log_path(name), segment_size, wdb_get64(page, WDB_HDR_CHECKPOINT_LSN), &log, &pending) != 0)
         return -1;
     uint64_t end = wdb_log_end(log);
 
@@ -379,10 +397,17 @@ static int replay(const char *name) {
     return ahead ? -1 : losers;
 }
 
-static int copy_file(const char *from, const char *to) {
-    char cmd[600];
-    snprintf(cmd, sizeof(cmd), "cp '%s' '%s'", from, to);
+/* Copy a database's log, or with data = 1 its data file. */
+static int copy_part(const char *from, const char *to, int data) {
+    char cmd[1500];
+    if (data) snprintf(cmd, sizeof(cmd), "cp '%s' '%s'", path(from, "db"), path(to, "db"));
+    else snprintf(cmd, sizeof(cmd), "cd '%s' && rm -f '%s'-*.wal && for f in '%s'-*.wal; do "
+                  "cp \"$f\" '%s'-\"${f##*-}\" || exit 1; done", tmpdir, to, from, to);
     return system(cmd);
+}
+
+static int copy_db(const char *from, const char *to) {
+    return copy_part(from, to, 1) || copy_part(from, to, 0);
 }
 
 /* Add n pages of rubbish to the end of a data file. After a power failure,
@@ -406,7 +431,7 @@ static void test_log_rebuilds_the_pages(void) {
         CHECK(env_open(&e, name, 64) == 0);
         CHECK(random_ops(&e, NULL, 300, 20000, 300) == 0);
         CHECK(wdb_txnmgr_checkpoint(e.m) == WDB_BT_OK);
-        CHECK(copy_file(path(name, "db"), path(old, "db")) == 0);
+        CHECK(copy_part(name, old, 1) == 0);
         add_rubbish(path(old, "db"), 500);
         for (int i = 0; i < 60; i++) {
             wdb_txn *t;
@@ -422,12 +447,16 @@ static void test_log_rebuilds_the_pages(void) {
             CHECK(random_ops(&e, t, 1500, 20000, 500) == 0);
         }
         CHECK(wdb_log_flush_all(e.log) == WDB_LOG_OK);
-        CHECK(copy_file(path(name, "wal"), path(old, "wal")) == 0);
+        CHECK(copy_part(name, old, 0) == 0);
         env_crash(&e);
-        CHECK(replay(name) == unfinished);
-        CHECK(replay(old) == unfinished);
-        for (int i = 0; i < 2; i++) {
-            CHECK(env_open(&e, i ? old : name, 64) == 0);
+        const char *copy = unfinished ? "copy1" : "copy0";
+        CHECK(copy_db(old, copy) == 0);
+        CHECK(replay(copy) == unfinished);
+        for (int i = 0; i < 3; i++) { /* 0 and 1 are recovered, 2 was replayed */
+            wdb_recovery_info info = { 0 };
+            CHECK(env_open_or_recover(&e, i == 0 ? name : i == 1 ? old : copy, 64, &info) == 0);
+            CHECK(i == 2 ? info.redone == 0 : info.redone > 0);
+            CHECK(info.rolled_back == (uint64_t)(i == 2 ? 0 : unfinished));
             picture got = take_picture(&e);
             CHECK(compare(&want, &got) == 0);
             CHECK(tree_ok(&e));
@@ -444,6 +473,8 @@ static void test_log_rebuilds_the_pages(void) {
  * multiple of 4. Commits are acknowledged on a pipe after the call returned. */
 struct crasher { env *e; int w, fd, limit; };
 typedef struct { int w, i; } ack;
+
+static int recovery_crashes[3]; /* in redo, in undo, at the end */
 
 static void pair_key(char *k, int w, int i, char half) { snprintf(k, 32, "%d:%c:%d", i * 7919 % 1000, half, i * 10 + w); }
 
@@ -474,8 +505,51 @@ static void *crash_worker(void *arg) {
     return NULL;
 }
 
+/* Recover name in a child that is to crash at a failpoint. Returns 1 if it did, 0
+ * if recovery finished before that, or -1. */
+static int recover_and_crash(const char *name, const char *failpoint) {
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        env e;
+        wdb_recovery_info info;
+        if (!freopen("/dev/null", "w", stderr)) _exit(1);
+        setenv("WALRUS_FAILPOINT", failpoint, 1);
+        wdb_failpoint_reset();
+        _exit(env_open_or_recover(&e, name, 16, &info) ? 1 : 0);
+    }
+    int status = -1;
+    waitpid(pid, &status, 0);
+    if (!WIFEXITED(status)) return -1;
+    return WEXITSTATUS(status) == WDB_EXIT_FAILPOINT ? 1 : WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
+/* Let recovery itself crash again and again: while it redoes, while it undoes, and
+ * while it finishes up. How much there is to do, a copy tells. */
+static void crash_recovery(const char *name) {
+    env e;
+    wdb_recovery_info info = { 0 };
+    CHECK(copy_db(name, "probe") == 0);
+    CHECK(env_open_or_recover(&e, "probe", 64, &info) == 0);
+    CHECK(env_close(&e) == WDB_BT_OK);
+    for (int i = 0; i < 14; i++) {
+        char point[64];
+        uint64_t most = i < 5 ? info.redone : info.undone / 4; /* what was undone may stay so */
+        const char *where = i < 5 ? "during_redo" : i % 2 ? "during_undo" : "after_log_append";
+        if (i < 10) snprintf(point, sizeof(point), "%s:%d", where, 1 + (int)rnd((uint32_t)most + 1));
+        else if (i < 12) snprintf(point, sizeof(point), "disk_before_header_write:%d", i - 9);
+        else if (i == 12) snprintf(point, sizeof(point), "disk_after_header_write");
+        else snprintf(point, sizeof(point), "during_log_drop");
+        if (i < 10 && most == 0) continue;
+        int rc = recover_and_crash(name, point);
+        CHECK(rc >= 0);
+        if (rc != 1) break; /* it got to the end */
+        recovery_crashes[i < 5 ? 0 : i < 10 ? 1 : 2]++;
+    }
+}
+
 /* Run the load in a child until it dies: by itself at a failpoint, or killed
- * after ms. Then repair and check. Returns the child's exit status. */
+ * after ms. Then recover and check. Returns the child's exit status. */
 static int crash_run(const char *name, const char *failpoint, int ms, int threads, int limit) {
     int p[2];
     CHECK(pipe(p) == 0);
@@ -517,11 +591,29 @@ static int crash_run(const char *name, const char *failpoint, int ms, int thread
     int status;
     waitpid(pid, &status, 0);
 
-    int losers = replay(name);
-    CHECK(losers >= 0 && losers <= threads);
     env e;
-    CHECK(env_open(&e, name, 256) == 0);
+    picture want = { 0, NULL };
+    if (!checkpoint_bytes) {
+        char copy[64];
+        snprintf(copy, sizeof(copy), "%s-copy", name);
+        CHECK(copy_db(name, copy) == 0);
+        int losers = replay(copy);
+        CHECK(losers >= 0 && losers <= threads);
+        CHECK(env_open(&e, copy, 64) == 0);
+        want = take_picture(&e);
+        CHECK(env_close(&e) == WDB_BT_OK);
+    }
+    if (rnd(2)) crash_recovery(name);
+    wdb_recovery_info info = { 0 };
+    CHECK(env_open_or_recover(&e, name, 16 + rnd(200), &info) == 0);
+    CHECK(info.rolled_back <= (uint64_t)threads);
     CHECK(tree_ok(&e));
+    if (want.data) {
+        picture got = take_picture(&e);
+        CHECK(compare(&want, &got) == 0);
+        free(got.data);
+        free(want.data);
+    }
     int lost = 0, half = 0, undead = 0;
     for (int w = 0; w < threads; w++) {
         for (int i = 1; i <= last + 5 && i <= limit; i++) {
@@ -548,11 +640,16 @@ static int crash_run(const char *name, const char *failpoint, int ms, int thread
 
 static void test_kill_at_random_moments(void) {
     char name[32];
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 24; i++) {
         snprintf(name, sizeof(name), "kill%d", i);
+        checkpoint_bytes = i % 2 ? 20000u << rnd(6) : 0; /* some very often */
+        segment_size = checkpoint_bytes ? checkpoint_bytes / 4 : 1u << 30;
         int status = crash_run(name, NULL, 60 + (int)rnd(200), 4, 100000);
         CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
     }
+    checkpoint_bytes = 0;
+    segment_size = 1u << 30;
+    CHECK(recovery_crashes[0] > 20 && recovery_crashes[2] > 10); /* or it tested nothing */
 }
 
 static void test_failpoints(void) {
@@ -560,15 +657,22 @@ static void test_failpoints(void) {
         "after_log_append:1", "after_log_append:2", "after_log_append:3", "after_log_append:977",
         "before_commit_sync:1", "before_commit_sync:200", "mid_split:1", "mid_split:9",
         "during_undo:1", "during_undo:2", "during_undo:101",
+        "during_checkpoint:1", "during_checkpoint:2", "during_checkpoint:15", "during_checkpoint:16",
+        "during_log_drop:1", "during_log_drop:2", "during_log_drop:20",
     };
     char name[32];
     for (size_t i = 0; i < sizeof(points) / sizeof(*points); i++) {
         for (int threads = 1; threads <= 3; threads += 2) {
             snprintf(name, sizeof(name), "point%zu-%d", i, threads);
+            int in_checkpoint = strstr(points[i], "checkpoint") || strstr(points[i], "drop");
+            checkpoint_bytes = in_checkpoint ? 50000 : 0;
+            segment_size = in_checkpoint ? 12000 : 1u << 30;
             int status = crash_run(name, points[i], 0, threads, 3000);
             CHECK(WIFEXITED(status) && WEXITSTATUS(status) == WDB_EXIT_FAILPOINT);
         }
     }
+    checkpoint_bytes = 0;
+    segment_size = 1u << 30;
 }
 
 /* One transaction far bigger than the cache, so its pages go to the data file
@@ -600,13 +704,168 @@ static void test_big_transaction_dies(void) {
         int status = -1;
         waitpid(pid, &status, 0);
         CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-        CHECK(replay(name) == 1);
         env e;
         wdb_bt_report r;
-        CHECK(env_open(&e, name, 64) == 0);
+        wdb_recovery_info info = { 0 };
+        if (public_api) { /* the pool of the real thing obeys the WAL rule */
+            CHECK(copy_db(name, "whale-copy") == 0);
+            CHECK(replay("whale-copy") == 1);
+        }
+        recovery_crashes[1] = 0;
+        crash_recovery(name);
+        CHECK(recovery_crashes[1] > 1);
+        CHECK(env_open_or_recover(&e, name, 64, &info) == 0);
         CHECK(tree_ok(&e) && wdb_bt_check(e.tree, &r) == WDB_BT_OK && r.keys == 100);
         CHECK(env_close(&e) == WDB_BT_OK);
     }
+}
+
+/* A checkpoint beside an open transaction: the log it needs stays, the rest goes,
+ * and recovery starts from there. */
+static void test_checkpoint_beside_a_transaction(void) {
+    checkpoint_bytes = 0;
+    segment_size = 4096;
+    for (int commit = 0; commit < 2; commit++) {
+        const char *name = commit ? "fuzzy1" : "fuzzy0";
+        env e;
+        CHECK(env_open(&e, name, 64) == 0);
+        CHECK(random_ops(&e, NULL, 200, 5000, 300) == 0);
+        uint64_t before = wdb_log_base(e.log);
+        CHECK(wdb_txnmgr_checkpoint(e.m) == WDB_BT_OK);
+        CHECK(wdb_log_base(e.log) == wdb_log_end(e.log) && wdb_log_base(e.log) > before);
+        picture want = take_picture(&e);
+
+        wdb_txn *t;
+        CHECK(wdb_txn_begin(e.m, &t) == WDB_BT_OK);
+        uint64_t start = wdb_log_end(e.log);
+        CHECK(random_ops(&e, t, 100, 5000, 300) == 0);
+        for (int i = 0; i < 3; i++) {
+            CHECK(wdb_txnmgr_checkpoint(e.m) == WDB_BT_OK);
+            CHECK(wdb_disk_checkpoint_lsn(e.disk) > start);
+            CHECK(wdb_log_base(e.log) <= start); /* its first record is still there */
+            CHECK(random_ops(&e, t, 20, 5000, 300) == 0);
+        }
+        CHECK(wdb_txnmgr_checkpoints(e.m) == 4);
+        if (commit) {
+            free(want.data);
+            CHECK(wdb_txn_commit(t) == WDB_BT_OK);
+            want = take_picture(&e);
+        }
+        CHECK(wdb_log_flush_all(e.log) == WDB_LOG_OK);
+        env_crash(&e);
+        wdb_recovery_info info = { 0 };
+        CHECK(env_open_or_recover(&e, name, 64, &info) == 0);
+        CHECK(info.rolled_back == (uint64_t)!commit && info.redone > 0);
+        picture got = take_picture(&e);
+        CHECK(compare(&want, &got) == 0);
+        free(got.data);
+        free(want.data);
+        CHECK(env_close(&e) == WDB_BT_OK);
+    }
+    segment_size = 1u << 30;
+}
+
+static uint64_t log_table(env *e, wdb_pgno pgno, uint64_t rec_lsn) {
+    unsigned char entry[WDB_LOGREC_PAGE_ENTRY];
+    wdb_put32(entry, 0, pgno);
+    wdb_put64(entry, 4, rec_lsn);
+    uint64_t begin = wdb_log_append(e->log, &(wdb_logrec){ .type = WDB_LOG_CHECKPOINT_BEGIN });
+    wdb_log_append(e->log, &(wdb_logrec){ .type = WDB_LOG_CHECKPOINT_PAGES, .nranges = 1,
+                                          .ranges = entry, .ranges_len = sizeof(entry) });
+    wdb_log_append(e->log, &(wdb_logrec){ .type = WDB_LOG_CHECKPOINT_END });
+    return begin;
+}
+
+/* Two checkpoints, and a crash before the file header knew about the second. Its
+ * list of dirty pages must not be mixed up with that of the first. */
+static void test_unfinished_checkpoint_does_not_count(void) {
+    env e;
+    wdb_recovery_info info = { 0 };
+    CHECK(env_open(&e, "second", 64) == 0);
+    uint64_t change = wdb_log_end(e.log);
+    CHECK(wdb_txn_put(e.m, NULL, "k", 1, "v", 1) == WDB_BT_OK);
+    uint64_t first = log_table(&e, 1, change);
+    CHECK(wdb_log_flush_all(e.log) == WDB_LOG_OK);
+    CHECK(wdb_bt_set_checkpoint(e.tree, first) == WDB_BT_OK);
+    log_table(&e, 1, wdb_log_end(e.log));
+    CHECK(wdb_log_flush_all(e.log) == WDB_LOG_OK);
+    env_crash(&e);
+    CHECK(env_open_or_recover(&e, "second", 64, &info) == 0 && info.redone == 1);
+    CHECK(wdb_txn_get(e.m, NULL, "k", 1, NULL, 0, NULL, 0) == WDB_BT_OK);
+    CHECK(env_close(&e) == WDB_BT_OK);
+}
+
+/* Redo leaves pages alone that reached the file before the crash. */
+static void test_redo_only_what_is_missing(void) {
+    env e;
+    wdb_recovery_info info = { 0 };
+    CHECK(env_open(&e, "missing", 64) == 0);
+    for (int i = 0; i < 60; i++) {
+        if (i == 10) CHECK(wdb_txnmgr_checkpoint(e.m) == WDB_BT_OK);
+        char k = (char)('0' + i % 10), v = (char)i;
+        if (i == 59) CHECK(wdb_bt_flush(e.tree) == WDB_BT_OK); /* but no checkpoint */
+        CHECK(wdb_txn_put(e.m, NULL, &k, 1, &v, 1) == WDB_BT_OK);
+    }
+    picture want = take_picture(&e);
+    env_crash(&e);
+    CHECK(env_open_or_recover(&e, "missing", 64, &info) == 0);
+    CHECK(info.redone == 1 && info.log_bytes > 50 * 100);
+    picture got = take_picture(&e);
+    CHECK(compare(&want, &got) == 0);
+    free(got.data);
+    free(want.data);
+    CHECK(env_close(&e) == WDB_BT_OK);
+}
+
+/* A page that was changed after a checkpoint wrote it, but before the checkpoint
+ * noted which pages are dirty, is only right again if redo goes back to it. With
+ * threads this happens all the time; the log must also stay short. */
+struct busy { env *e; int id, errors; };
+
+static void *busy_main(void *arg) {
+    struct busy *b = arg;
+    char k[16], v[300];
+    for (int i = 0; i < 4000; i++) {
+        snprintf(k, sizeof(k), "%d:%d", i * 7919 % 300, b->id);
+        memset(v, 'a' + i % 26, sizeof(v));
+        int rc;
+        do rc = wdb_txn_put(b->e->m, NULL, k, strlen(k), v, sizeof(v));
+        while (rc == WDB_LOCK_TIMED_OUT);
+        b->errors += rc != WDB_BT_OK;
+    }
+    return NULL;
+}
+
+static void test_automatic_checkpoints(void) {
+    checkpoint_bytes = 200000;
+    segment_size = 50000;
+    env e;
+    CHECK(env_open(&e, "auto", 64) == 0);
+    pthread_t th[4];
+    struct busy b[4];
+    for (int i = 0; i < 4; i++) {
+        b[i] = (struct busy){ &e, i, 0 };
+        CHECK(pthread_create(&th[i], NULL, busy_main, &b[i]) == 0);
+    }
+    for (int i = 0; i < 4; i++) {
+        pthread_join(th[i], NULL);
+        CHECK(b[i].errors == 0);
+    }
+    uint64_t written = wdb_log_end(e.log), kept = written - wdb_log_base(e.log);
+    CHECK(wdb_txnmgr_checkpoints(e.m) > written / 200000 / 3);
+    CHECK(written > 4000000 && kept < 1000000);
+    picture want = take_picture(&e);
+    env_crash(&e);
+    wdb_recovery_info info = { 0 };
+    CHECK(env_open_or_recover(&e, "auto", 64, &info) == 0);
+    CHECK(info.rolled_back == 0 && info.log_bytes <= kept);
+    picture got = take_picture(&e);
+    CHECK(compare(&want, &got) == 0);
+    free(got.data);
+    free(want.data);
+    CHECK(env_close(&e) == WDB_BT_OK);
+    checkpoint_bytes = 0;
+    segment_size = 1u << 30;
 }
 
 /* Whatever a read returns must already be durable, or a crash could take back
@@ -702,6 +961,10 @@ int main(int argc, char **argv) {
     RUN(test_kill_at_random_moments);
     RUN(test_failpoints);
     RUN(test_big_transaction_dies);
+    RUN(test_checkpoint_beside_a_transaction);
+    RUN(test_unfinished_checkpoint_does_not_count);
+    RUN(test_redo_only_what_is_missing);
+    RUN(test_automatic_checkpoints);
     RUN(test_reads_are_durable);
     RUN(test_ids_are_not_reused);
 

@@ -16,7 +16,7 @@ walrusdb is a crash-safe, transactional key-value storage engine in C11
 (B+tree, buffer pool, write-ahead log, ARIES-style recovery). The full plan is
 `docs/DESIGN.md`; build stages are listed there with their gates.
 
-- Build: `make`. Tests: `make test`. Sanitizers: `make asan`, `make tsan`.
+- Build: `make`. Tests: `make test`, and `make test-crash` (kill -9). Sanitizers: `make asan`, `make tsan`.
   Benchmarks: `make bench` (smoke) or `bench/run_bench.sh` (full).
 - Dependencies: a C11 compiler, `sqlite` and `leveldb` dev packages (only the
   benchmark links them; the engine never does).

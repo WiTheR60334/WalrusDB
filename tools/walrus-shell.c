@@ -41,7 +41,7 @@ static const char help[] =
     "  .stats              cache, file and log statistics\n"
     "  .page <number>      what is on one page\n"
     "  .check              verify the whole tree\n"
-    "  .sync               update the data file and empty the log\n"
+    "  .sync               make a checkpoint now\n"
     "  .help               this list\n"
     "  .exit               leave (also Ctrl-D); an open transaction is undone\n"
     "Outside a transaction, every put and del is on disk when it says OK.\n";
@@ -167,8 +167,9 @@ static int cmd_stats(wdb *db) {
            COMMAS(s.cache_evictions), COMMAS(s.cache_dirty));
     printf("file %.1f MB | %s pages | %s free\n", (double)s.file_pages * 4096 / (1024 * 1024),
            COMMAS(s.file_pages), COMMAS(s.free_pages));
-    printf("log %.1f MB since checkpoint | commits %s | fsyncs %s\n",
-           (double)s.log_bytes / (1024 * 1024), COMMAS(s.commits), COMMAS(s.log_syncs));
+    printf("log %.1f MB | commits %s | fsyncs %s | checkpoints %s\n",
+           (double)s.log_bytes / (1024 * 1024), COMMAS(s.commits), COMMAS(s.log_syncs),
+           COMMAS(s.checkpoints));
     return 0;
 }
 
@@ -256,8 +257,8 @@ int main(int argc, char **argv) {
     }
 
     /* Ctrl-C stops a scan or clears the line. Closing the terminal or a plain
-     * kill ends the shell, but closes the database properly first: until stage 6
-     * it could not be opened again otherwise. */
+     * kill ends the shell, but closes the database first, which makes the next
+     * start quicker. */
     struct sigaction sa = { .sa_handler = on_interrupt };
     sigemptyset(&sa.sa_mask);
     sigaction(SIGINT, &sa, NULL);
@@ -267,8 +268,10 @@ int main(int argc, char **argv) {
 
     int interactive = isatty(STDIN_FILENO), failed = 0;
     if (interactive)
-        puts("walrusdb shell. Type .help for commands. Crash recovery is not here yet: leave with "
-             ".exit, not kill -9.");
+        puts("walrusdb shell. Type .help for commands.");
+    wdb_stats opened;
+    if (wdb_get_stats(db, &opened) == WDB_OK && opened.recovered_bytes)
+        print_recovery(stdout, &opened);
     session s = { .db = db };
     char *line = NULL;
     size_t cap = 0;

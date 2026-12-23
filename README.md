@@ -18,17 +18,21 @@ The low-level I/O, sync-failure and failpoint code grew out of my
 | 3 | B+tree: slotted pages, splits, ordered scans, invariant checker | done |
 | 4 | Public API, `walrus-shell`, `walrus-import` (first demo) | done |
 | 5 | Write-ahead log, transactions, key locks | done |
-| 6 | ARIES recovery and checkpoints | next |
-| 7 | Group commit and tuning | |
+| 6 | ARIES recovery, checkpoints, `kill -9` test | done |
+| 7 | Group commit and tuning | next |
 | 8 | Benchmarks and write-up | |
 
 The full plan, with formats and gates for every stage, is in
 [docs/DESIGN.md](docs/DESIGN.md).
 
-**No crash recovery yet.** A committed change is in the write-ahead log on disk
-before the call returns, but the code that replays the log after a crash is
-stage 6. Until then, a database whose process died without closing it is refused
-with `WDB_NEEDS_RECOVERY`. Its files are left untouched.
+**Crash-safe.** A committed change is in the write-ahead log on disk before the
+call returns. If the process dies at any moment, the next open repeats what the
+data file lacks and undoes what was not committed. `walrus-crash` has killed it
+1,000 times in a row under load without losing a commit.
+
+What that does not prove is a power failure, where the disk can lose more than the
+process had in memory. The engine syncs everything a commit depends on, but a
+4 KB page torn in half by the power going out is detected, not repaired.
 
 ## Build
 
@@ -43,6 +47,7 @@ sudo apt-get install build-essential libsqlite3-dev libleveldb-dev
 
 make            # library, tools, tests, walrus-bench
 make test       # unit tests and tool tests
+make test-crash # kill -9 it 100 times under load and check (CRASH_RUNS=1000 for all)
 make asan       # the same tests under AddressSanitizer + UBSan
 make tsan       # the same tests under ThreadSanitizer
 make bench      # quick benchmark smoke run
@@ -75,7 +80,20 @@ walrus> get user:42
 {"name":"Asha"}
 ```
 
+To see recovery, change `user:42` in a transaction, type `.sync` so that the
+uncommitted value even reaches the data file, and run `kill -9` on the shell from
+another terminal. The next start puts it right:
+
+```
+$ build/walrus-shell ./demo.db
+walrusdb shell. Type .help for commands.
+recovered after a crash: 0.2 KB of log | 0 changes repeated | 1 unfinished transaction rolled back | 1.8 ms
+walrus> get user:42
+{"name":"Asha"}
+```
+
 `.help` lists the rest, including `.stats`, `.page <number>` and `.check`.
+`walrus-check ./demo.db` verifies a database from the command line.
 
 `walrus-import` loads a two-column CSV file, `key,value`, committing every
 10,000 rows as one transaction:
@@ -100,6 +118,18 @@ if (rc == WDB_OK) rc = wdb_commit(t); /* both or neither */
 else wdb_abort(t);                    /* WDB_LOCK_TIMEOUT: abort and try again */
 wdb_close(db);
 ```
+
+## Crash test
+
+`build/walrus-crash --runs 1000` repeats this on one database:
+
+1. Start a process with four threads. Two transfer money between 1,000 accounts;
+   two run transactions of 1 to 150 puts and deletes, some of which they abort.
+   Every commit is reported over a pipe once it has returned.
+2. After 50 to 500 ms, `kill -9`. In every third run, kill the recovery as well.
+3. Open the database and check: the accounts still add up, every reported
+   transaction is there, the one each thread was working on is there in full or
+   not at all, nothing else is there, and every page of the tree is sound.
 
 ## Benchmark harness
 
@@ -139,10 +169,10 @@ src/common/     io.c (pread/pwrite/fsync helpers, stop on failed sync), failpoin
 src/storage/    disk.c (4 KB pages, header, free list), crc32.c, page.h (on-disk format)
 src/buffer/     bufpool.c (page cache), replacer_lru.c (eviction order)
 src/btree/      node.c (one slotted page), btree.c (the tree), btree_check.c (invariants)
-src/wal/        logrec.h (log record format), log.c (the write-ahead log)
-src/txn/        txn.c (begin, commit, abort), lockmgr.c (key and page locks)
-tools/          walrus-shell, walrus-import
+src/wal/        logrec.h (log record format), log.c (the write-ahead log), recovery.c
+src/txn/        txn.c (begin, commit, abort, checkpoints), lockmgr.c (key and page locks)
+tools/          walrus-shell, walrus-import, walrus-check
 bench/          walrus-bench and its adapters, run_bench.sh, results/
-tests/          unit/ and tools/
+tests/          unit/, tools/ and crash/ (walrus-crash)
 docs/DESIGN.md  the plan, kept current
 ```

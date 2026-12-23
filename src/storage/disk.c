@@ -364,10 +364,16 @@ int wdb_disk_sync(wdb_disk *d) {
             wdb_sync_or_die(d->fd, "data file header sync");
             atomic_fetch_add(&d->syncs, 1);
             d->header_dirty = 0;
+            WDB_FAILPOINT("disk_after_header_write");
         }
     }
     pthread_mutex_unlock(&d->mu);
     return rc;
+}
+
+void wdb_disk_sync_pages(wdb_disk *d) {
+    wdb_sync_or_die(d->fd, "data file sync");
+    atomic_fetch_add(&d->syncs, 1);
 }
 
 /* ---------- header accessors ---------- */

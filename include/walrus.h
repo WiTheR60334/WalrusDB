@@ -5,10 +5,9 @@
  *   wdb_put(db, NULL, "user:42", 7, "Asha", 4);
  *   wdb_close(db);
  *
- * CRASH RECOVERY IS NOT HERE YET. Every committed change is in the write-ahead
- * log on disk, but the code that replays the log after a crash arrives in stage
- * 6. Until then, a database whose process died without wdb_close may answer
- * WDB_NEEDS_RECOVERY and cannot be opened. Its files are left as they are.
+ * If the process dies at any moment, the next wdb_open brings the database back
+ * to where every committed transaction is there in full, and nothing of any
+ * other. That works from the write-ahead log and needs no action by the caller.
  *
  * Keys are 1 to 64 bytes and values 0 to 1024 bytes. Both may hold any bytes.
  * Keys are ordered byte by byte, as memcmp does.
@@ -44,7 +43,6 @@ extern "C" {
 #define WDB_FULL        -8 /* the file has reached its size limit (16 TB) */
 #define WDB_NOMEM       -9
 #define WDB_LOCK_TIMEOUT -10 /* another transaction is in the way: abort and retry */
-#define WDB_NEEDS_RECOVERY -11 /* not closed properly; see above */
 
 const char *wdb_strerror(int rc);
 
@@ -56,10 +54,14 @@ typedef struct wdb_iter wdb_iter;
 typedef struct {
     size_t cache_pages; /* page cache size in 4 KB pages; default 2048, minimum 64 */
     unsigned lock_timeout_ms; /* how long a call waits for other transactions; default 1000 */
+    unsigned checkpoint_mb; /* bring the data file up to date after this much log; default 16.
+                             * Less makes opening after a crash faster and the log smaller,
+                             * more makes writing faster */
 } wdb_options;
 
 /* Open the database in directory dir, creating both if needed (but not dir's
- * parents). opt may be NULL. Only one handle can have a database open. */
+ * parents), and recover it if it was not closed. opt may be NULL. Only one handle
+ * can have a database open. */
 int wdb_open(const char *dir, const wdb_options *opt, wdb **out);
 
 /* Bring the data file up to date, empty the log and close. Close all iterators
@@ -67,9 +69,9 @@ int wdb_open(const char *dir, const wdb_options *opt, wdb **out);
  * back and its handle becomes invalid. The handle is gone even if this fails. */
 int wdb_close(wdb *db);
 
-/* Bring the data file up to date and, unless a transaction with changes is open,
- * empty the log. Commits are durable without this: it only keeps the log from
- * growing. (It will happen by itself from stage 6.) Writers wait while it runs. */
+/* Bring the data file up to date now and drop the log that is no longer needed,
+ * which is all of it unless a transaction with changes is open. Commits are
+ * durable without this, and it also happens by itself: see checkpoint_mb. */
 int wdb_sync(wdb *db);
 
 /* ---- Transactions ----
@@ -148,9 +150,16 @@ typedef struct {
     size_t   cache_dirty; /* pages changed since they were last written */
     uint32_t file_pages;  /* 4 KB pages in the data file */
     uint32_t free_pages;  /* of those, how many are free for reuse */
-    uint64_t log_bytes;   /* size of the log, which wdb_sync and wdb_close empty */
+    uint64_t log_bytes;   /* size of the log kept */
     uint64_t log_syncs;   /* times the log was forced to disk since opening */
     uint64_t commits;     /* transactions with changes committed since opening */
+    uint64_t checkpoints; /* times the data file was brought up to date since opening */
+
+    /* What opening had to recover; all 0 if the database had been closed. */
+    uint64_t recovered_bytes;   /* log read */
+    uint64_t recovered_changes; /* page changes repeated */
+    uint64_t rolled_back;       /* unfinished transactions undone */
+    double   recovery_ms;
 } wdb_stats;
 
 int wdb_get_stats(wdb *db, wdb_stats *out); /* quick */

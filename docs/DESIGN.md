@@ -24,11 +24,11 @@ Every number in this document is a goal to measure, not a promise.
 | `fdatasync` checks, `storage_fatal_after_prepare` | `wdb_sync_or_die` / `wdb_fatal_io`: a failed sync stops the engine (exit 87) | done (stage 0) |
 | `BANK_FAILPOINT`, `maybe_failpoint` | `WDB_FAILPOINT(name)`, `WALRUS_FAILPOINT=name[:N]` (exit 86) | done (stage 0) |
 | Makefile flags `-std=c11 -Wall -Wextra -Wpedantic` | kept, plus `asan` and `tsan` targets | done (stage 0) |
-| PREPARED then COMMITTED journal with idempotent redo | the WAL: UPDATE, COMMIT, ABORT, CLR records, with undo; checkpoint records and redo | log and undo: done (stage 5); redo: stage 6 |
+| PREPARED then COMMITTED journal with idempotent redo | the WAL: UPDATE, COMMIT, ABORT, CLR records, with undo; checkpoint records and redo | done (stages 5 and 6) |
 | `repair_partial_tail` | log tail check with a CRC32 on every record | done (stage 5) |
 | Locking two records in ascending order | the lock manager's rule for multi-key transactions | done (stage 5) |
-| `tests/test_transactions.c` (forked children crash at a failpoint) | failpoint and `kill -9` runs in `test_txn`; template for `tests/crash/` | done (stage 5); full crash test: stage 6 |
-| 200 threaded and 50 cross-process transfers | the transfer workload in walrus-bench and walrus-crash | tests and bench: done; crash: stage 6 |
+| `tests/test_transactions.c` (forked children crash at a failpoint) | failpoint and `kill -9` runs in `test_txn`, and `tests/crash/walrus-crash.c` | done (stages 5 and 6) |
+| 200 threaded and 50 cross-process transfers | the transfer workload in walrus-bench and walrus-crash | done |
 
 Left behind: the server, client, roles, password hashing, the text record
 format, per-file mutexes, fcntl locks and the global financial mutex.
@@ -51,14 +51,14 @@ page is on disk (the WAL rule).
 
 [`include/walrus.h`](../include/walrus.h) is the reference: open, close, sync,
 begin, commit, abort, get, get for update, put, delete, scan, statistics and the
-tree check. Still to come are two options: `checkpoint_mb` (stage 6) and
-`group_commit` (stage 7).
+tree check. Still to come is one option, `group_commit` (stage 7).
 
 Keys up to 64 bytes, values up to 1 KB in version 1, kept in byte order. A NULL
 transaction runs one operation in its own transaction. `WDB_LOCK_TIMEOUT` means
 abort and retry. `wdb_get_for_update` takes the exclusive lock immediately so
-read-then-write transactions do not deadlock on lock upgrades. `wdb_sync` writes
-the changed pages and empties the log; no commit depends on it.
+read-then-write transactions do not deadlock on lock upgrades. `wdb_sync` makes a
+checkpoint; no commit depends on it, and one is made after every `checkpoint_mb`
+of log anyway. `wdb_open` recovers by itself, and `wdb_get_stats` says what it did.
 
 Three things differ from the first outline:
 
@@ -87,11 +87,11 @@ src/
   btree/    btree.c, node.c, btree_check.c         (stage 3, done)
   txn/      txn.c, lockmgr.c                       (stage 5, done)
   wal/      log.c, logrec.c                        (stage 5, done)
-            recovery.c, checkpoint.c               (stage 6)
+            recovery.c                             (stage 6, done)
   walrus.c  glues the layers behind walrus.h
 tools/      walrus-shell, walrus-import, walrus-dump, walrus-check
 bench/      walrus-bench, adapters, run_bench.sh, plot.py, results/
-tests/      unit/, crash/
+tests/      unit/, tools/, crash/
 ```
 
 A layer only calls the layer directly below it; the transaction layer has two
@@ -102,8 +102,8 @@ linked into walrus-bench, never into the engine.
 
 ## On-disk formats
 
-A database is a folder with `walrus.db` (4 KB pages) and `walrus.wal`
-(append-only log). Integers are little-endian, fixed width.
+A database is a folder with `walrus.db` (4 KB pages) and the log in one or more
+`walrus-<base LSN>.wal` files. Integers are little-endian, fixed width.
 
 ### Data file header (page 0)
 
@@ -231,10 +231,13 @@ tree from pages in the buffer pool; `btree_check.c` verifies it.
 
 ### Write-ahead log (stage 5)
 
-`walrus.wal` starts with a 32-byte header (magic `WALRUSLG`, version, base LSN,
-CRC32). Records follow. An LSN counts bytes from the start of the database's life
-and never goes down; a record's place in the file is its LSN minus the base LSN
-plus 32.
+The log is a row of segment files, so that its old end can be deleted. Each starts
+with a 32-byte header (magic `WALRUSLG`, version, base LSN, CRC32), and records
+follow. An LSN counts bytes from the start of the database's life and never goes
+down; a record's place in its file is its LSN minus the file's base LSN plus 32. A
+new segment starts after a quarter of `checkpoint_mb`, once the full one is synced,
+so only the last one can end in a torn record. (Stage 5 had one file, `walrus.wal`,
+which is still read.)
 
 | Offset | Size | Field | Meaning |
 |---|---|---|---|
@@ -244,8 +247,8 @@ plus 32.
 | 24 | 8 | txn_id | |
 | 32 | 4 | length | of the whole record |
 | 36 | 4 | page_id | UPDATE and CLR; 0 is the file header |
-| 40 | 1 | type | BEGIN, UPDATE, COMMIT, ABORT, CLR, END (stage 6: CHECKPOINT_BEGIN, CHECKPOINT_END) |
-| 42 | 2 | ranges | how many byte ranges follow |
+| 40 | 1 | type | BEGIN, UPDATE, COMMIT, ABORT, CLR, END, CHECKPOINT_BEGIN, _END, _TXNS, _PAGES |
+| 42 | 2 | ranges | how many byte ranges (or checkpoint table entries) follow |
 | 44 | | ranges | each: offset (2), length (2), before (UPDATE only), after |
 | end | 4 | crc32 | detects a torn final record |
 
@@ -259,16 +262,71 @@ space a file has just grown into can contain anything.
   syncs. Threads that commit at the same moment share a sync: whoever waited finds
   its record already durable. (Stage 7 adds a flusher thread on top.)
 - **End of the log.** At open, records are checked one by one; the log ends before
-  the first that is short, has the wrong LSN or fails its CRC32.
+  the first that is short, has the wrong LSN or fails its CRC32. What is left of
+  that one is cut off. In any segment but the last it means damage, and the
+  database is not opened.
 - **Failures.** A failed sync stops the process (exit 87). A failed write stops the
   engine: every later call returns `WDB_IO`, and by the WAL rule no page reaches
   the data file any more. The database has to be reopened.
-- **Emptying it.** `wdb_sync` and `wdb_close` flush the log, write every changed
-  page, store the end of the log as `checkpoint_lsn` in the data file header, and
-  cut the log back to its header with that LSN as the new base. With a transaction
-  open that has changes, `wdb_sync` keeps the log, since undo needs it.
-- **After a crash.** If the log has records past `checkpoint_lsn`, open returns
-  `WDB_NEEDS_RECOVERY` and touches nothing. Stage 6 replaces that with recovery.
+### Checkpoints (stage 6)
+
+Without checkpoints the log would grow for ever and recovery would read all of it.
+The put or delete that finds `checkpoint_mb` (default 16) of log since the last one
+makes the next, in passing; other threads go on. `fuzzy_checkpoint` in `txn.c`:
+
+1. Write every dirty page and sync, with no lock held. This is nearly all of the
+   work.
+2. Hold off writers for a moment by locking the tree in shared mode. Append
+   CHECKPOINT_BEGIN; the unfinished transactions with their last LSN; the pages
+   dirtied since step 1 with their `rec_lsn`, the first change that may be missing
+   on disk; and CHECKPOINT_END. Flush the log. Sync the data file, then store the
+   LSN of CHECKPOINT_BEGIN in its header.
+3. Delete the segments that lie wholly before the oldest of: CHECKPOINT_BEGIN, any
+   `rec_lsn`, and the first record of any unfinished transaction.
+
+BEGIN and the list of transactions are appended in one step with respect to COMMIT
+records. Otherwise recovery could see a COMMIT first, then find the transaction in
+the list and undo it. Writers are listed too if they are single puts outside a
+transaction.
+
+A crash before the header is written leaves the old checkpoint in force. The new
+one is then just some records that recovery skips.
+
+`wdb_sync` and `wdb_close` do more if no transaction has changes: the data file
+gets everything, the end of the log becomes `checkpoint_lsn`, and the log starts
+again empty.
+
+### Recovery (stage 6)
+
+`recovery.c` runs inside `wdb_open`, on the buffer pool, if there are records from
+`checkpoint_lsn` on.
+
+- **Analysis** reads the log from the checkpoint to the end. It starts with the
+  checkpoint's unfinished transactions, adds each one it meets, and strikes those
+  with a COMMIT or END. The rest are the losers. The oldest `rec_lsn` is where redo
+  starts.
+- **Redo** repeats every UPDATE and CLR whose LSN is above the `page_lsn` of its
+  page, losers included. Afterwards every page is as it was in memory. Pages that
+  were clean at the checkpoint are not even read for older records, and a record
+  that holds a whole new page needs no old one on disk. Records for a page past the
+  end of the file are skipped: the header is from after a rollback that gave the
+  page back.
+- **Undo** rolls the losers back together, newest change first, with the same code
+  as `wdb_abort`: one CLR per change, pointing at the next change to undo.
+- At the end the data file gets everything and the log starts again empty.
+
+A crash during recovery is harmless. The header still has the old checkpoint, so
+the next recovery starts the same way. Redo repeats the CLRs that reached the log,
+and undo goes on from the last one, so nothing is undone twice.
+
+How it is tested:
+
+- After a crash, recovery and the independent replay in `test_txn.c` run on two
+  copies and must arrive at the same pages, byte for byte.
+- Failpoints crash the engine in the middle of a commit, a split, a rollback, a
+  checkpoint and the deletion of log, and crash recovery itself up to 13 times in a
+  row while it redoes, undoes and finishes.
+- walrus-crash, see below.
 
 ### Transactions (stage 5)
 
@@ -304,9 +362,8 @@ space a file has just grown into can contain anything.
 
 How it is tested: pages are compared byte for byte after a rollback, with splits
 and with a cache so small that uncommitted pages go to disk and back. A minimal
-replay in `test_txn.c` rebuilds the data file from the log, from an old copy and
-after `kill -9` and failpoint crashes, and finds every acknowledged commit, no
-half transaction, and no page newer than the log.
+replay in `test_txn.c` rebuilds the data file from the log alone, and checks that no
+page is newer than the log.
 
 Known limit: a power failure can tear a 4 KB page write in half. The checksum
 detects that, but the log cannot rebuild such a page. PostgreSQL logs full page
@@ -333,9 +390,10 @@ Each stage ends with a gate: its tests pass and it can be demoed.
 5. **WAL, transactions, key locks** (done). LSNs, WAL rule in the buffer pool,
    begin/commit/abort, shared/exclusive key locks with timeout. Tests: abort
    restores every byte; ported banking transfer tests conserve the total.
-6. **ARIES recovery and checkpoints.** Analysis, redo, undo, CLRs, fuzzy
+6. **ARIES recovery and checkpoints** (done). Analysis, redo, undo, CLRs, fuzzy
    checkpoints, log truncation. *Gate:* walrus-crash survives 1,000 random
-   kills.
+   kills. Passed on 2026-12-23: 1,000 kills and 635 more during recovery, 1.8
+   million reported transactions, 470 rolled back, nothing lost (seed 2026).
 7. **Group commit and tuning.** Log flusher thread, perf profiling, optional
    CLOCK. *Gate:* crash test passes with group commit; fsyncs/s drop.
 8. **Benchmarks and write-up.** Full suite, charts, README results, recorded
@@ -354,12 +412,22 @@ Report the median of three runs with p50/p99, ops/s, machine and disk.
 
 ## Crash testing
 
-`walrus-crash.sh` loops: start a load process (transfers between 1,000 `acct:`
-keys plus checkable puts, acknowledged over a pipe), `kill -9` after 50 to
-500 ms, reopen (recovery), then check the transfer total, every acknowledged
-put, and `walrus-check`. Gate: 1,000 loops, zero failures.
+`tests/crash/walrus-crash.c` loops on one database: start a load process (two
+threads of transfers between 1,000 `acct:` keys, two of transactions with 1 to 150
+puts and deletes, reported over a pipe once committed), `kill -9` after 50 to
+500 ms, in every third run kill recovery too, then reopen and check. The transfer
+total must be unchanged. Every reported transaction must be there. What a
+transaction does follows from the seed and its number, so the checker also knows
+what each thread was doing when it died, and that must be there in full or not at
+all. There may be no other key, and the tree and all its pages must be sound. Cache
+size varies from 256 KB to 4 MB, with a checkpoint every 1 MB of log. Gate: 1,000
+loops, zero failures.
+
+`make test-crash` runs 100 of them, also in CI.
 
 Failpoints for exact moments: `after_log_append`, `before_commit_sync`,
-`mid_split`, `during_checkpoint`, `during_redo`, `during_undo`.
+`mid_split`, `during_checkpoint` (before and after the header write),
+`during_log_drop`, `during_redo`, `during_undo`, `disk_before_header_write`,
+`disk_after_header_write`.
 
 `kill -9` tests process crashes, not power loss (the OS page cache survives).

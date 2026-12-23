@@ -42,8 +42,10 @@ typedef struct wdb_txn wdb_txn;
 typedef struct wdb_txn_cursor wdb_txn_cursor;
 
 /* Uses tree and log but does not own them. The buffer pool under the tree must
- * already follow the WAL rule for this log. */
-int wdb_txnmgr_create(wdb_btree *tree, wdb_log *log, unsigned lock_timeout_ms, wdb_txnmgr **out);
+ * already follow the WAL rule for this log. A put or delete that finds more than
+ * checkpoint_bytes of log since the last checkpoint makes one first (0 = never). */
+int wdb_txnmgr_create(wdb_btree *tree, wdb_log *log, unsigned lock_timeout_ms,
+                      uint64_t checkpoint_bytes, wdb_txnmgr **out);
 
 /* Roll back every open transaction. Their handles are gone. */
 void wdb_txnmgr_abort_all(wdb_txnmgr *m);
@@ -51,8 +53,9 @@ void wdb_txnmgr_abort_all(wdb_txnmgr *m);
 /* Free m, and forget about transactions that are still open. */
 void wdb_txnmgr_destroy(wdb_txnmgr *m);
 
-/* Write all changed pages to the data file. If no open transaction has made
- * changes this is a checkpoint: the log is emptied. */
+/* Write the changed pages to the data file and drop the log that recovery no
+ * longer needs. If no open transaction has made changes, that is all of it. Must
+ * not be called by a thread that has the tree locked. */
 int wdb_txnmgr_checkpoint(wdb_txnmgr *m);
 
 /* A transaction belongs to one thread at a time. */
@@ -82,5 +85,6 @@ void wdb_txn_cursor_close(wdb_txn_cursor *c);
 
 /* Transactions committed so far that changed something. */
 uint64_t wdb_txnmgr_commits(wdb_txnmgr *m);
+uint64_t wdb_txnmgr_checkpoints(wdb_txnmgr *m);
 
 #endif

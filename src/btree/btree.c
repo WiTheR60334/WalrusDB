@@ -79,44 +79,32 @@ void wdb_bt_unlock(wdb_btree *t) { pthread_rwlock_unlock(&t->lock); }
 
 int wdb_bt_flush(wdb_btree *t) { return wdb_bp_flush_all(t->bp); }
 
+int wdb_bt_flush_pages(wdb_btree *t) { return wdb_bp_flush_pages(t->bp); }
+
+int wdb_bt_dirty_pages(wdb_btree *t, wdb_dirty_page **out, size_t *n) {
+    return wdb_bp_dirty_pages(t->bp, out, n);
+}
+
 int wdb_bt_set_checkpoint(wdb_btree *t, uint64_t lsn) { return wdb_bp_set_checkpoint(t->bp, lsn); }
 
 /* ---------- changing pages ---------- */
 
-/* The header changed underneath us: catch up. Pages that are no longer part of
- * the file must leave the cache, or they would be written past its end. */
-static int header_replaced(wdb_btree *t, const unsigned char *old, const unsigned char *new) {
-    wdb_bp_set_header(t->bp, new);
-    t->root = wdb_get32(new, WDB_HDR_ROOT_PAGE);
-    t->height = wdb_get32(new, WDB_HDR_TREE_HEIGHT);
-    int rc = WDB_BT_OK;
-    wdb_pgno end = wdb_get32(old, WDB_HDR_PAGE_COUNT);
-    for (wdb_pgno p = wdb_get32(new, WDB_HDR_PAGE_COUNT); p < end; p++) {
-        int r = wdb_bp_discard(t->bp, p);
-        if (rc == WDB_BT_OK) rc = r;
-    }
+/* Put another file header in place of the current one. */
+static int restore_header(wdb_btree *t, const unsigned char *header) {
+    int rc = wdb_bp_restore_header(t->bp, header);
+    t->root = wdb_bp_root(t->bp);
+    t->height = wdb_bp_tree_height(t->bp);
     return rc;
 }
 
-int wdb_bt_patch(wdb_btree *t, wdb_pgno pgno, unsigned off, const void *bytes, unsigned len,
-                 uint64_t lsn) {
-    if (off > WDB_PAGE_SIZE || len > WDB_PAGE_SIZE - off) return WDB_DISK_INVAL;
+int wdb_bt_patch(wdb_btree *t, wdb_pgno pgno, const wdb_patch *patches, size_t n, uint64_t lsn,
+                 int flags) {
+    int rc = wdb_bp_patch(t->bp, pgno, patches, n, lsn, flags);
     if (pgno == 0) {
-        unsigned char old[WDB_PAGE_SIZE], new[WDB_PAGE_SIZE];
-        wdb_bp_get_header(t->bp, old);
-        memcpy(new, old, WDB_PAGE_SIZE);
-        memcpy(new + off, bytes, len);
-        wdb_put64(new, WDB_HDR_LSN, lsn);
-        return header_replaced(t, old, new);
+        t->root = wdb_bp_root(t->bp);
+        t->height = wdb_bp_tree_height(t->bp);
     }
-    wdb_page *pg;
-    int rc = wdb_bp_fetch(t->bp, pgno, &pg);
-    if (rc != WDB_BP_OK) return rc;
-    wdb_page_wlock(pg);
-    memcpy(wdb_page_data(pg) + off, bytes, len);
-    wdb_put64(wdb_page_data(pg), WDB_PG_LSN, lsn);
-    wdb_page_wunlock(pg);
-    return wdb_bp_unpin(t->bp, pg, 1);
+    return rc;
 }
 
 static int claim(const wdb_bt_hooks *h, wdb_pgno pgno, uint64_t page_lsn) {
@@ -371,11 +359,7 @@ done:
         if (lv->right) wdb_bp_unpin(t->bp, lv->right, 1);
     }
     if (new_root) wdb_bp_unpin(t->bp, new_root, 1);
-    if (grown && !changed) { /* give the new pages back */
-        unsigned char *now = after;
-        wdb_bp_get_header(t->bp, now);
-        (void)header_replaced(t, now, old_header);
-    }
+    if (grown && !changed) (void)restore_header(t, old_header); /* give the new pages back */
     pthread_rwlock_unlock(&t->lock);
     return rc;
 }

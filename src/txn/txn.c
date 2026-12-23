@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../common/failpoint.h"
+#include "../wal/recovery.h"
 
 struct wdb_txnmgr {
     wdb_btree *tree;
@@ -13,23 +14,29 @@ struct wdb_txnmgr {
     wdb_lockmgr *locks;
     unsigned lock_timeout_ms;
     pthread_mutex_t checkpoint_mu; /* one checkpoint at a time; taken first */
+    uint64_t checkpoint_bytes;     /* log between automatic checkpoints; 0 = none */
+    atomic_uint_fast64_t checkpointed; /* log end when the last one started */
 
-    pthread_mutex_t mu; /* guards the list */
+    pthread_mutex_t mu; /* guards the lists */
     wdb_txn *open;      /* transactions from wdb_txn_begin */
+    /* Transactions with changes that have neither a COMMIT nor an END record.
+     * One is added only while the tree is locked exclusively, and taken off in
+     * one step with appending that record. */
+    wdb_txn *writers;
 
     atomic_uint_fast64_t next_id;
     atomic_uint_fast64_t commits;
-    /* Transactions with changes and no COMMIT record yet. Goes up only while
-     * the tree is locked exclusively. */
-    atomic_uint writers;
+    atomic_uint_fast64_t checkpoints;
 };
 
 struct wdb_txn {
     wdb_txnmgr *m;
     uint64_t id;
-    uint64_t last_lsn; /* newest log record, 0 before the first change */
+    uint64_t first_lsn; /* oldest log record, 0 before the first change */
+    uint64_t last_lsn;  /* newest one */
     wdb_locker locker;
-    wdb_txn *prev, *next; /* in m->open */
+    wdb_txn *prev, *next;   /* in m->open */
+    wdb_txn *wprev, *wnext; /* in m->writers */
 };
 
 /* ---------- waiting ---------- */
@@ -135,13 +142,33 @@ static uint64_t append(wdb_txn *t, wdb_logrec *rec) {
     return t->last_lsn = wdb_log_append(t->m->log, rec);
 }
 
+static void add_writer(wdb_txn *t) {
+    wdb_txnmgr *m = t->m;
+    t->first_lsn = append(t, &(wdb_logrec){ .type = WDB_LOG_BEGIN });
+    pthread_mutex_lock(&m->mu);
+    t->wnext = m->writers;
+    if (t->wnext) t->wnext->wprev = t;
+    m->writers = t;
+    pthread_mutex_unlock(&m->mu);
+}
+
+/* Append the record that ends t, a COMMIT or an END. With type 0 there is none:
+ * the rollback failed, and is left to recovery. */
+static uint64_t end_writer(wdb_txn *t, uint8_t type) {
+    wdb_txnmgr *m = t->m;
+    pthread_mutex_lock(&m->mu);
+    uint64_t lsn = type ? append(t, &(wdb_logrec){ .type = type }) : 0;
+    if (t->wprev) t->wprev->wnext = t->wnext;
+    else m->writers = t->wnext;
+    if (t->wnext) t->wnext->wprev = t->wprev;
+    pthread_mutex_unlock(&m->mu);
+    return lsn;
+}
+
 static uint64_t log_change(void *ctx, wdb_pgno pgno, const unsigned char *before,
                            const unsigned char *after, int fresh) {
     wdb_txn *t = ((op *)ctx)->t;
-    if (t->last_lsn == 0) {
-        atomic_fetch_add(&t->m->writers, 1);
-        append(t, &(wdb_logrec){ .type = WDB_LOG_BEGIN });
-    }
+    if (t->last_lsn == 0) add_writer(t);
     unsigned char ranges[WDB_LOGREC_MAX];
     wdb_logrec rec = { .type = WDB_LOG_UPDATE, .page = pgno };
     wdb_logrec_diff(&rec, before, after, fresh, ranges);
@@ -185,8 +212,7 @@ static int commit(wdb_txn *t) {
     wdb_txnmgr *m = t->m;
     int rc = WDB_BT_OK;
     if (t->last_lsn) {
-        uint64_t lsn = append(t, &(wdb_logrec){ .type = WDB_LOG_COMMIT });
-        atomic_fetch_sub(&m->writers, 1);
+        uint64_t lsn = end_writer(t, WDB_LOG_COMMIT);
         /* It can no longer roll back, so others may change its pages. If they
          * commit, their records come later in the log: they cannot be durable
          * without this one. */
@@ -199,29 +225,19 @@ static int commit(wdb_txn *t) {
     return rc;
 }
 
-/* Undo t's changes, newest first. Each undone change is logged too (a CLR), so
- * the log always tells the whole history of every page. */
+static int patch_tree(void *tree, wdb_pgno pgno, const wdb_patch *patches, size_t n, uint64_t lsn,
+                      int flags) {
+    return wdb_bt_patch(tree, pgno, patches, n, lsn, flags);
+}
+
+/* Undo t's changes, newest first. */
 static int undo(wdb_txn *t) {
-    wdb_txnmgr *m = t->m;
-    unsigned char buf[WDB_LOGREC_MAX], ranges[WDB_LOGREC_MAX];
-    for (uint64_t lsn = t->last_lsn; lsn != 0;) {
-        wdb_logrec rec;
-        int rc = wdb_log_read(m->log, lsn, buf, &rec);
-        if (rc != WDB_LOG_OK) return rc;
-        lsn = rec.prev_lsn;
-        if (rec.type != WDB_LOG_UPDATE) continue;
-        (void)wdb_log_reserve(m->log); /* keep what is in memory small */
-        wdb_logrec clr;
-        wdb_logrec_compensate(&rec, &clr, ranges);
-        uint64_t clr_lsn = append(t, &clr);
-        WDB_FAILPOINT("during_undo");
-        wdb_logrange r;
-        for (size_t pos = 0; wdb_logrec_next(&clr, &pos, &r);) {
-            rc = wdb_bt_patch(m->tree, clr.page, r.off, r.after, r.len, clr_lsn);
-            if (rc != WDB_BT_OK) return rc;
-        }
-    }
-    return WDB_BT_OK;
+    wdb_undo u = { t->id, t->last_lsn, t->last_lsn };
+    int rc = WDB_LOG_OK;
+    while (rc == WDB_LOG_OK && u.next_lsn != 0)
+        rc = wdb_undo_step(t->m->log, &u, patch_tree, t->m->tree);
+    t->last_lsn = u.last_lsn;
+    return rc;
 }
 
 static void rollback(wdb_txn *t) {
@@ -231,9 +247,9 @@ static void rollback(wdb_txn *t) {
          * look at it. */
         wdb_bt_lock(m->tree, 1);
         append(t, &(wdb_logrec){ .type = WDB_LOG_ABORT });
-        if (undo(t) == WDB_BT_OK) append(t, &(wdb_logrec){ .type = WDB_LOG_END });
-        else wdb_log_stop(m->log); /* the pages in memory are no good any more */
-        atomic_fetch_sub(&m->writers, 1);
+        int rc = undo(t);
+        if (rc != WDB_BT_OK) wdb_log_stop(m->log); /* the pages in memory are no good */
+        end_writer(t, rc == WDB_BT_OK ? WDB_LOG_END : 0);
         wdb_bt_unlock(m->tree);
     }
     wdb_unlock_all(m->locks, &t->locker);
@@ -254,7 +270,8 @@ wdb_txnmgr *wdb_txn_manager(const wdb_txn *t) { return t->m; }
 
 /* ---------- the manager ---------- */
 
-int wdb_txnmgr_create(wdb_btree *tree, wdb_log *log, unsigned lock_timeout_ms, wdb_txnmgr **out) {
+int wdb_txnmgr_create(wdb_btree *tree, wdb_log *log, unsigned lock_timeout_ms,
+                      uint64_t checkpoint_bytes, wdb_txnmgr **out) {
     *out = NULL;
     wdb_txnmgr *m = calloc(1, sizeof(*m));
     wdb_lockmgr *locks = wdb_lockmgr_create();
@@ -267,11 +284,13 @@ int wdb_txnmgr_create(wdb_btree *tree, wdb_log *log, unsigned lock_timeout_ms, w
     m->log = log;
     m->locks = locks;
     m->lock_timeout_ms = lock_timeout_ms;
+    m->checkpoint_bytes = checkpoint_bytes;
     pthread_mutex_init(&m->checkpoint_mu, NULL);
     pthread_mutex_init(&m->mu, NULL);
     /* Every transaction that uses its id also moves the log on by more than one
      * byte, so starting from the end of the log never repeats an id. */
     atomic_store(&m->next_id, wdb_log_end(log));
+    atomic_store(&m->checkpointed, wdb_log_end(log));
     *out = m;
     return WDB_BT_OK;
 }
@@ -292,24 +311,134 @@ void wdb_txnmgr_destroy(wdb_txnmgr *m) {
     free(m);
 }
 
-int wdb_txnmgr_checkpoint(wdb_txnmgr *m) {
-    pthread_mutex_lock(&m->checkpoint_mu);
-    wdb_bt_lock(m->tree, 0); /* no changes meanwhile, and so no new writers */
+/* ---------- checkpoints ---------- */
+
+/* Append a table record per WDB_LOGREC_TABLE_MAX entries. */
+static void append_table(wdb_log *log, wdb_logrec_type type, const unsigned char *entries,
+                         size_t n, size_t entry_size) {
+    for (size_t i = 0; i < n; i += WDB_LOGREC_TABLE_MAX) {
+        size_t part = n - i < WDB_LOGREC_TABLE_MAX ? n - i : WDB_LOGREC_TABLE_MAX;
+        wdb_log_append(log, &(wdb_logrec){ .type = (uint8_t)type, .nranges = (uint16_t)part,
+                                           .ranges = entries + i * entry_size,
+                                           .ranges_len = part * entry_size });
+    }
+}
+
+/* Append CHECKPOINT_BEGIN and the unfinished transactions, in one step: were a
+ * transaction to commit in between, recovery would see its COMMIT first and then
+ * take it for unfinished. Lowers *keep to the oldest record of any of them. */
+static int log_writers(wdb_txnmgr *m, uint64_t *begin_lsn, uint64_t *keep) {
+    int rc = WDB_LOG_OK;
+    size_t n = 0, i = 0;
+    pthread_mutex_lock(&m->mu);
+    for (const wdb_txn *t = m->writers; t; t = t->wnext) n++;
+    unsigned char *table = malloc(n * WDB_LOGREC_TXN_ENTRY + 1);
+    if (table) {
+        *keep = *begin_lsn = wdb_log_append(m->log, &(wdb_logrec){ .type = WDB_LOG_CHECKPOINT_BEGIN });
+        for (const wdb_txn *t = m->writers; t; t = t->wnext, i++) {
+            wdb_put64(table + i * WDB_LOGREC_TXN_ENTRY, 0, t->id);
+            wdb_put64(table + i * WDB_LOGREC_TXN_ENTRY, 8, t->last_lsn);
+            if (t->first_lsn < *keep) *keep = t->first_lsn;
+        }
+        append_table(m->log, WDB_LOG_CHECKPOINT_TXNS, table, n, WDB_LOGREC_TXN_ENTRY);
+    } else {
+        rc = WDB_LOG_NOMEM;
+    }
+    pthread_mutex_unlock(&m->mu);
+    free(table);
+    return rc;
+}
+
+static int log_dirty_pages(wdb_txnmgr *m, uint64_t *keep) {
+    wdb_dirty_page *dirty;
+    size_t n;
+    int rc = wdb_bt_dirty_pages(m->tree, &dirty, &n);
+    unsigned char *table = rc == WDB_BT_OK ? malloc(n * WDB_LOGREC_PAGE_ENTRY + 1) : NULL;
+    if (table) {
+        for (size_t i = 0; i < n; i++) {
+            wdb_put32(table + i * WDB_LOGREC_PAGE_ENTRY, 0, dirty[i].pgno);
+            wdb_put64(table + i * WDB_LOGREC_PAGE_ENTRY, 4, dirty[i].rec_lsn);
+            if (dirty[i].rec_lsn < *keep) *keep = dirty[i].rec_lsn;
+        }
+        append_table(m->log, WDB_LOG_CHECKPOINT_PAGES, table, n, WDB_LOGREC_PAGE_ENTRY);
+    } else if (rc == WDB_BT_OK) {
+        rc = WDB_BP_NOMEM;
+    }
+    free(table);
+    free(dirty);
+    return rc;
+}
+
+/* With transactions open: say in the log what is unfinished, then point the file
+ * header at it. Sets *keep to the oldest record that recovery may still need.
+ * Call with the tree locked. */
+static int fuzzy_checkpoint(wdb_txnmgr *m, uint64_t *keep) {
+    uint64_t begin;
+    int rc = log_writers(m, &begin, keep);
+    if (rc == WDB_LOG_OK) rc = log_dirty_pages(m, keep);
+    if (rc != WDB_BT_OK) return rc;
+    wdb_log_append(m->log, &(wdb_logrec){ .type = WDB_LOG_CHECKPOINT_END });
+    rc = wdb_log_flush_all(m->log);
+    WDB_FAILPOINT("during_checkpoint");
+    if (rc == WDB_LOG_OK) rc = wdb_bt_set_checkpoint(m->tree, begin);
+    WDB_FAILPOINT("during_checkpoint");
+    return rc;
+}
+
+/* With none: the data file gets everything, and the log is emptied. Call with the
+ * tree locked. */
+static int full_checkpoint(wdb_txnmgr *m) {
     int rc = wdb_log_flush_all(m->log);
     if (rc == WDB_LOG_OK) rc = wdb_bt_flush(m->tree);
-    if (rc == WDB_BT_OK && atomic_load(&m->writers) == 0) {
-        /* The log still has to be whole: a writer may have committed since the
-         * flush above. */
-        rc = wdb_log_flush_all(m->log);
-        if (rc == WDB_LOG_OK) rc = wdb_bt_set_checkpoint(m->tree, wdb_log_end(m->log));
-        if (rc == WDB_BT_OK) rc = wdb_log_reset(m->log);
-    }
+    if (rc == WDB_BT_OK) rc = wdb_bt_set_checkpoint(m->tree, wdb_log_end(m->log));
+    if (rc == WDB_BT_OK) rc = wdb_log_reset(m->log);
+    return rc;
+}
+
+/* Call with checkpoint_mu held. */
+static int checkpoint(wdb_txnmgr *m, int empty_log) {
+    atomic_store(&m->checkpointed, wdb_log_end(m->log));
+    /* Most of the writing happens here, beside everything else that goes on. */
+    int rc = wdb_bt_flush_pages(m->tree);
+    if (rc != WDB_BT_OK) return rc;
+
+    uint64_t keep = 0;
+    wdb_bt_lock(m->tree, 0); /* no changes meanwhile, and so no new writers */
+    pthread_mutex_lock(&m->mu);
+    if (m->writers) empty_log = 0;
+    pthread_mutex_unlock(&m->mu);
+    rc = empty_log ? full_checkpoint(m) : fuzzy_checkpoint(m, &keep);
     wdb_bt_unlock(m->tree);
+
+    if (rc == WDB_BT_OK && !empty_log) rc = wdb_log_drop_before(m->log, keep);
+    if (rc == WDB_BT_OK) atomic_fetch_add(&m->checkpoints, 1);
+    return rc;
+}
+
+int wdb_txnmgr_checkpoint(wdb_txnmgr *m) {
+    if (wdb_log_stopped(m->log)) return WDB_LOG_IO;
+    pthread_mutex_lock(&m->checkpoint_mu);
+    int rc = checkpoint(m, 1);
     pthread_mutex_unlock(&m->checkpoint_mu);
     return rc;
 }
 
+static int log_is_long(wdb_txnmgr *m) {
+    return m->checkpoint_bytes &&
+           wdb_log_end(m->log) - atomic_load(&m->checkpointed) >= m->checkpoint_bytes;
+}
+
+/* Before a change: is it time for an automatic checkpoint? One thread does it, in
+ * passing; the others go on. If it fails, nothing is lost, and it is tried again
+ * after another checkpoint_bytes of log. */
+static void checkpoint_if_due(wdb_txnmgr *m) {
+    if (!log_is_long(m) || pthread_mutex_trylock(&m->checkpoint_mu) != 0) return;
+    if (log_is_long(m)) (void)checkpoint(m, 0);
+    pthread_mutex_unlock(&m->checkpoint_mu);
+}
+
 uint64_t wdb_txnmgr_commits(wdb_txnmgr *m) { return atomic_load(&m->commits); }
+uint64_t wdb_txnmgr_checkpoints(wdb_txnmgr *m) { return atomic_load(&m->checkpoints); }
 
 /* ---------- operations ---------- */
 
@@ -352,6 +481,7 @@ int wdb_txn_put(wdb_txnmgr *m, wdb_txn *t, const void *key, size_t klen, const v
     int rc = start(&o, m, t, &own, key, klen);
     if (rc != WDB_BT_OK) return rc;
     wdb_bt_hooks h = { &o, claim_write, log_change };
+    checkpoint_if_due(m);
     rc = wdb_log_reserve(m->log);
     if (rc == WDB_LOG_OK) {
         do rc = wdb_bt_put(m->tree, &h, key, klen, val, vlen);
@@ -366,6 +496,7 @@ int wdb_txn_delete(wdb_txnmgr *m, wdb_txn *t, const void *key, size_t klen) {
     int rc = start(&o, m, t, &own, key, klen);
     if (rc != WDB_BT_OK) return rc;
     wdb_bt_hooks h = { &o, claim_write, log_change };
+    checkpoint_if_due(m);
     rc = wdb_log_reserve(m->log);
     if (rc == WDB_LOG_OK) {
         do rc = wdb_bt_delete(m->tree, &h, key, klen);

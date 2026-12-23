@@ -91,9 +91,9 @@ static void test_bad_arguments(void) {
     CHECK(wdb_close(db) == WDB_OK);
 
     int distinct = 1;
-    for (int a = WDB_NEEDS_RECOVERY; a <= WDB_OK; a++) {
+    for (int a = WDB_LOCK_TIMEOUT; a <= WDB_OK; a++) {
         distinct &= strcmp(wdb_strerror(a), wdb_strerror(12345)) != 0;
-        for (int b = WDB_NEEDS_RECOVERY; b < a; b++) distinct &= strcmp(wdb_strerror(a), wdb_strerror(b)) != 0;
+        for (int b = WDB_LOCK_TIMEOUT; b < a; b++) distinct &= strcmp(wdb_strerror(a), wdb_strerror(b)) != 0;
     }
     CHECK(distinct);
 }

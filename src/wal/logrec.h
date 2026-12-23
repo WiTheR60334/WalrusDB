@@ -1,4 +1,4 @@
-/* Log records: what one looks like in walrus.wal, and how to build and read
+/* Log records: what one looks like in the log files, and how to build and read
  * one. Pure functions over bytes; no I/O.
  *
  *   offset size field
@@ -19,6 +19,11 @@
  * page change, which touches several places on the page: a B+tree insert
  * changes the page header, the slot array and the cell area.
  *
+ * A checkpoint is a CHECKPOINT_BEGIN, then the tables, then a CHECKPOINT_END. In
+ * a table record "ranges" counts entries instead: txn_id (8), last LSN (8) for
+ * each transaction with changes, and page (4), LSN (8) for each page that may be
+ * newer in memory than on disk, with the first change that may be missing there.
+ *
  * The page's own id, page_lsn and checksum are never in a range. Whoever
  * applies a record sets page_lsn to the record's LSN.
  */
@@ -37,7 +42,10 @@ typedef enum {
     WDB_LOG_ABORT = 4,  /* the transaction started to roll back */
     WDB_LOG_CLR = 5,    /* compensation: one UPDATE has been undone */
     WDB_LOG_END = 6,    /* the rollback is complete */
-    /* 7 and 8: CHECKPOINT_BEGIN and CHECKPOINT_END, from stage 6 */
+    WDB_LOG_CHECKPOINT_BEGIN = 7,
+    WDB_LOG_CHECKPOINT_END = 8,
+    WDB_LOG_CHECKPOINT_TXNS = 9,
+    WDB_LOG_CHECKPOINT_PAGES = 10,
 } wdb_logrec_type;
 
 #define WDB_LOGREC_HEADER 44
@@ -78,6 +86,15 @@ void wdb_logrec_compensate(const wdb_logrec *upd, wdb_logrec *clr, unsigned char
 
 /* Step through the ranges: start with *pos = 0. Returns 0 after the last. */
 int wdb_logrec_next(const wdb_logrec *rec, size_t *pos, wdb_logrange *out);
+
+/* Does the record cover every byte of its page, so that applying it does not
+ * need the old contents? */
+int wdb_logrec_is_whole(const wdb_logrec *rec);
+
+/* Table entries of a checkpoint. A record holds up to WDB_LOGREC_TABLE_MAX. */
+#define WDB_LOGREC_TXN_ENTRY 16
+#define WDB_LOGREC_PAGE_ENTRY 12
+#define WDB_LOGREC_TABLE_MAX (2 * WDB_PAGE_SIZE / WDB_LOGREC_TXN_ENTRY)
 
 static inline size_t wdb_logrec_size(const wdb_logrec *rec) {
     return WDB_LOGREC_MIN + rec->ranges_len;

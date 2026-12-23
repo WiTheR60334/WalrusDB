@@ -21,6 +21,31 @@ static const char *file(const char *name) {
     return path;
 }
 
+/* The segment of log name that starts at base. */
+static const char *segment(const char *name, uint64_t base) {
+    static char path[300];
+    snprintf(path, sizeof(path), "%s/%s-%016llx.wal", tmpdir, name, (unsigned long long)base);
+    return path;
+}
+
+static off_t size_of(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? st.st_size : -1;
+}
+
+/* How many segments log name has. */
+static int segments(const char *name) {
+    char cmd[400];
+    int n = -1;
+    snprintf(cmd, sizeof(cmd), "ls '%s' | grep -c '^%s-.*wal$'", tmpdir, name);
+    FILE *f = popen(cmd, "r");
+    if (!f || fscanf(f, "%d", &n) != 1) n = -1;
+    if (f) pclose(f);
+    return n;
+}
+
+#define BIG (1u << 30) /* a segment size nothing here reaches */
+
 static uint32_t rng = 12345;
 static uint32_t rnd(uint32_t n) {
     rng ^= rng << 13;
@@ -161,7 +186,7 @@ static void test_append_flush_read(void) {
     wdb_log *log;
     int pending;
     static uint64_t lsn[MANY];
-    CHECK(wdb_log_open(file("a.wal"), 0, &log, &pending) == WDB_LOG_OK && !pending);
+    CHECK(wdb_log_open(file("a"), BIG, 0, &log, &pending) == WDB_LOG_OK && !pending);
     CHECK(wdb_log_end(log) == WDB_LOG_FILE_HEADER);
     /* Records end up in the file, in the buffer written last and in the active
      * one; read them back from all three. */
@@ -177,8 +202,7 @@ static void test_append_flush_read(void) {
     CHECK(ok);
 
     /* reserve writes, but only a flush makes durable */
-    struct stat st;
-    CHECK(stat(file("a.wal"), &st) == 0 && st.st_size > (1 << 20));
+    CHECK(size_of(segment("a", 32)) > (1 << 20));
     CHECK(!wdb_log_is_durable(log, lsn[0]));
     CHECK(wdb_log_flush(log, lsn[10]) == WDB_LOG_OK);
     CHECK(wdb_log_is_durable(log, lsn[10]));
@@ -202,13 +226,18 @@ static void test_append_flush_read(void) {
     wdb_log_close(log);
 
     /* everything flushed is found again */
-    CHECK(wdb_log_open(file("a.wal"), 0, &log, &pending) == WDB_LOG_OK && pending);
+    CHECK(wdb_log_open(file("a"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending);
     CHECK(wdb_log_end(log) == end && is(log, lsn[MANY - 1], MANY - 1) && is(log, lsn[0], 0));
     wdb_log_close(log);
     /* after a checkpoint at the end, nothing is pending and LSNs go on */
-    CHECK(wdb_log_open(file("a.wal"), end, &log, &pending) == WDB_LOG_OK && !pending);
+    CHECK(wdb_log_open(file("a"), BIG, end, &log, &pending) == WDB_LOG_OK && !pending);
     CHECK(wdb_log_base(log) == end && add(log, 5, 5) == end);
     wdb_log_close(log);
+}
+
+static void put_file(const char *path, const void *data, size_t n) {
+    FILE *f = fopen(path, "w");
+    CHECK(f && fwrite(data, 1, n, f) == n && fclose(f) == 0);
 }
 
 /* Cut the file at every length inside the last record, and damage it: the log
@@ -216,65 +245,170 @@ static void test_append_flush_read(void) {
 static void test_torn_tail(void) {
     wdb_log *log;
     int pending;
-    CHECK(wdb_log_open(file("t.wal"), 0, &log, &pending) == WDB_LOG_OK);
+    CHECK(wdb_log_open(file("t"), BIG, 0, &log, &pending) == WDB_LOG_OK);
     uint64_t first = add(log, 1, 50), last = add(log, 2, 60);
     uint64_t end = wdb_log_end(log);
     CHECK(wdb_log_flush_all(log) == WDB_LOG_OK);
     wdb_log_close(log);
 
-    int fd = open(file("t.wal"), O_RDWR);
+    int fd = open(segment("t", 32), O_RDWR);
     unsigned char saved[1000];
     CHECK(pread(fd, saved, sizeof(saved), 0) == (ssize_t)end);
-    int cut_ok = 1, flip_ok = 1, untouched = 1;
+    int cut_ok = 1, flip_ok = 1, removed = 1;
     for (uint64_t at = last; at < end; at++) {
         CHECK(ftruncate(fd, (off_t)at) == 0);
-        cut_ok &= wdb_log_open(file("t.wal"), 0, &log, &pending) == WDB_LOG_OK && pending &&
+        cut_ok &= wdb_log_open(file("t"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending &&
                   wdb_log_end(log) == last && is(log, first, 1);
         wdb_log_close(log);
-        struct stat st;
-        untouched &= fstat(fd, &st) == 0 && st.st_size == (off_t)at;
+        removed &= size_of(segment("t", 32)) == (off_t)last;
 
         CHECK(pwrite(fd, saved, end, 0) == (ssize_t)end);
         unsigned char bad = saved[at] ^ 0x40;
         CHECK(pwrite(fd, &bad, 1, (off_t)at) == 1);
-        flip_ok &= wdb_log_open(file("t.wal"), 0, &log, &pending) == WDB_LOG_OK && pending &&
+        flip_ok &= wdb_log_open(file("t"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending &&
                    wdb_log_end(log) == last;
         wdb_log_close(log);
         CHECK(pwrite(fd, saved, end, 0) == (ssize_t)end);
     }
     CHECK(cut_ok);
     CHECK(flip_ok);
-    CHECK(untouched);
+    CHECK(removed); /* or it could end up behind a new record */
 
-    /* Crashes around a reset. Old records under a new base are not taken for
-     * new ones, and an old base moves up to the checkpoint. */
-    CHECK(wdb_log_open(file("t.wal"), end, &log, &pending) == WDB_LOG_OK && !pending);
+    close(fd);
+
+    /* A crash in a reset, before the old segment was deleted. */
+    CHECK(wdb_log_open(file("t"), BIG, end, &log, &pending) == WDB_LOG_OK && !pending);
     wdb_log_close(log);
-    CHECK(pwrite(fd, saved + WDB_LOG_FILE_HEADER, end - WDB_LOG_FILE_HEADER, WDB_LOG_FILE_HEADER) > 0);
-    CHECK(wdb_log_open(file("t.wal"), end, &log, &pending) == WDB_LOG_OK && !pending);
-    CHECK(wdb_log_end(log) == end);
+    CHECK(size_of(segment("t", 32)) == -1 && size_of(segment("t", end)) == WDB_LOG_FILE_HEADER);
+    unsigned char header[WDB_LOG_FILE_HEADER];
+    fd = open(segment("t", end), O_RDWR);
+    CHECK(pread(fd, header, sizeof(header), 0) == sizeof(header));
+    put_file(segment("t", 32), saved, end);
+    CHECK(wdb_log_open(file("t"), BIG, end, &log, &pending) == WDB_LOG_OK && !pending);
+    CHECK(wdb_log_end(log) == end && wdb_log_base(log) == end && segments("t") == 1);
     wdb_log_close(log);
-    CHECK(pwrite(fd, saved, WDB_LOG_FILE_HEADER, 0) > 0 && ftruncate(fd, WDB_LOG_FILE_HEADER) == 0);
-    CHECK(wdb_log_open(file("t.wal"), end, &log, &pending) == WDB_LOG_OK && !pending);
-    CHECK(wdb_log_end(log) == end);
+
+    /* The first record is torn: nothing of it may stay. */
+    CHECK(pwrite(fd, saved + 40, 60, WDB_LOG_FILE_HEADER) == 60);
+    CHECK(wdb_log_open(file("t"), BIG, end, &log, &pending) == WDB_LOG_OK && !pending);
+    CHECK(wdb_log_end(log) == end && size_of(segment("t", end)) == WDB_LOG_FILE_HEADER);
     wdb_log_close(log);
 
     /* not a log */
     CHECK(pwrite(fd, "something else entirely, and longer than a header", 49, 0) == 49);
-    CHECK(wdb_log_open(file("t.wal"), 0, &log, &pending) == WDB_LOG_CORRUPT && log == NULL);
-    CHECK(ftruncate(fd, 0) == 0); /* a crash while creating it */
-    CHECK(wdb_log_open(file("t.wal"), 0, &log, &pending) == WDB_LOG_OK && !pending);
-    wdb_log_close(log);
+    CHECK(wdb_log_open(file("t"), BIG, 0, &log, &pending) == WDB_LOG_CORRUPT && log == NULL);
     close(fd);
+
+    /* The single file of older versions: with records, with old records under a
+     * new base, emptied but with the old base, and cut short while being made. */
+    put_file(file("s5.wal"), saved, end);
+    CHECK(wdb_log_open(file("s5"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending);
+    CHECK(wdb_log_end(log) == end && is(log, first, 1) && is(log, last, 2));
+    CHECK(wdb_log_reset(log) == WDB_LOG_OK && access(file("s5.wal"), F_OK) != 0);
+    wdb_log_close(log);
+    CHECK(wdb_log_open(file("s5"), BIG, end, &log, &pending) == WDB_LOG_OK && !pending);
+    wdb_log_close(log);
+    CHECK(unlink(segment("s5", end)) == 0);
+    memcpy(saved, header, sizeof(header));
+    put_file(file("s5.wal"), saved, end);
+    CHECK(wdb_log_open(file("s5"), BIG, end, &log, &pending) == WDB_LOG_OK && !pending);
+    CHECK(wdb_log_end(log) == end);
+    wdb_log_close(log);
+    put_file(file("s5.wal"), saved, WDB_LOG_FILE_HEADER);
+    CHECK(wdb_log_open(file("s5"), BIG, end + 100, &log, &pending) == WDB_LOG_OK && !pending);
+    CHECK(wdb_log_end(log) == end + 100);
+    wdb_log_close(log);
+    CHECK(unlink(segment("s5", end + 100)) == 0);
+    put_file(file("s5.wal"), saved, 0);
+    CHECK(wdb_log_open(file("s5"), BIG, 0, &log, &pending) == WDB_LOG_OK && !pending);
+    wdb_log_close(log);
+
     /* a missing log is fine for a new database only */
-    CHECK(wdb_log_open(file("none.wal"), 500, &log, &pending) == WDB_LOG_CORRUPT);
-    CHECK(access(file("none.wal"), F_OK) != 0);
+    CHECK(wdb_log_open(file("none"), BIG, 500, &log, &pending) == WDB_LOG_CORRUPT);
+    CHECK(segments("none") == 0);
+}
+
+/* Record i of the segment test. */
+static uint64_t add_some(wdb_log *log, uint64_t *lsn, int from, int to) {
+    for (int i = from; i < to; i++) {
+        lsn[i] = add(log, (uint64_t)i, 1 + rnd(300));
+        CHECK(wdb_log_flush(log, lsn[i]) == WDB_LOG_OK);
+    }
+    return wdb_log_end(log);
+}
+
+/* Read everything from record i on, in order. */
+static int scan_ok(wdb_log *log, const uint64_t *lsn, int i, int n) {
+    wdb_log_scan *scan;
+    wdb_logrec rec;
+    int rc;
+    if (wdb_log_scan_open(log, lsn[i], &scan) != WDB_LOG_OK) return 0;
+    for (; (rc = wdb_log_scan_next(scan, &rec)) == WDB_LOG_OK; i++)
+        if (i >= n || rec.lsn != lsn[i] || rec.txn_id != (uint64_t)i) break;
+    wdb_log_scan_close(scan);
+    return rc == WDB_LOG_EOF && i == n;
+}
+
+/* A log in many files: it reads as one, its old end can be dropped, and a file
+ * that is missing or damaged in the middle does not go unnoticed. */
+static void test_segments(void) {
+    wdb_log *log;
+    int pending;
+    uint64_t lsn[600];
+    CHECK(wdb_log_open(file("s"), 4096, 0, &log, &pending) == WDB_LOG_OK);
+    uint64_t end = add_some(log, lsn, 0, 300);
+    int before = segments("s");
+    CHECK(before > 5);
+    int ok = 1;
+    for (int i = 0; i < 300; i++) ok &= is(log, lsn[i], (uint64_t)i);
+    CHECK(ok);
+    wdb_log_close(log);
+    CHECK(wdb_log_open(file("s"), 4096, 0, &log, &pending) == WDB_LOG_OK && pending);
+    CHECK(wdb_log_end(log) == end);
+    CHECK(scan_ok(log, lsn, 0, 300) && scan_ok(log, lsn, 123, 300) && scan_ok(log, lsn, 299, 300));
+
+    CHECK(wdb_log_drop_before(log, lsn[0]) == WDB_LOG_OK && wdb_log_base(log) == lsn[0]);
+    CHECK(wdb_log_drop_before(log, lsn[150]) == WDB_LOG_OK);
+    CHECK(segments("s") < before && segments("s") > 1);
+    CHECK(wdb_log_base(log) > lsn[0] && wdb_log_base(log) <= lsn[150]);
+    for (int i = 150; i < 300; i++) ok &= is(log, lsn[i], (uint64_t)i);
+    CHECK(ok);
+    wdb_log_stats st;
+    wdb_log_get_stats(log, &st);
+    CHECK(st.bytes == end - wdb_log_base(log));
+    end = add_some(log, lsn, 300, 600); /* it goes on where it was */
+    wdb_log_close(log);
+    CHECK(wdb_log_open(file("s"), 4096, 0, &log, &pending) == WDB_LOG_CORRUPT); /* from the start? */
+    CHECK(wdb_log_open(file("s"), 4096, lsn[150], &log, &pending) == WDB_LOG_OK && pending);
+    CHECK(wdb_log_end(log) == end && scan_ok(log, lsn, 150, 600));
+    CHECK(wdb_log_drop_before(log, end) == WDB_LOG_OK && segments("s") == 1); /* never the last */
+    CHECK(is(log, lsn[599], 599));
+    CHECK(wdb_log_reset(log) == WDB_LOG_OK && segments("s") == 1 && wdb_log_base(log) == end);
+    uint64_t more[300];
+    add_some(log, more, 0, 300);
+    wdb_log_close(log);
+
+    /* damage: a flipped byte in the first segment, then no second one */
+    int fd = open(segment("s", end), O_RDWR);
+    unsigned char byte;
+    CHECK(pread(fd, &byte, 1, 2000) == 1);
+    byte ^= 1;
+    CHECK(pwrite(fd, &byte, 1, 2000) == 1);
+    CHECK(wdb_log_open(file("s"), 4096, end, &log, &pending) == WDB_LOG_CORRUPT);
+    byte ^= 1;
+    CHECK(pwrite(fd, &byte, 1, 2000) == 1);
+    CHECK(wdb_log_open(file("s"), 4096, end, &log, &pending) == WDB_LOG_OK && pending);
+    wdb_log_close(log);
+    uint64_t second = end + (uint64_t)size_of(segment("s", end)) - WDB_LOG_FILE_HEADER;
+    CHECK(unlink(segment("s", second)) == 0);
+    CHECK(wdb_log_open(file("s"), 4096, end, &log, &pending) == WDB_LOG_CORRUPT);
+    close(fd);
 }
 
 static void test_reset(void) {
     wdb_log *log;
     int pending;
-    CHECK(wdb_log_open(file("r.wal"), 0, &log, &pending) == WDB_LOG_OK);
+    CHECK(wdb_log_open(file("r"), BIG, 0, &log, &pending) == WDB_LOG_OK);
     uint64_t prev = 0;
     int up = 1;
     for (int i = 0; i < 20; i++) {
@@ -290,8 +424,7 @@ static void test_reset(void) {
         CHECK(s.bytes == 0);
     }
     CHECK(up);
-    struct stat st;
-    CHECK(stat(file("r.wal"), &st) == 0 && st.st_size == WDB_LOG_FILE_HEADER);
+    CHECK(segments("r") == 1 && size_of(segment("r", wdb_log_end(log))) == WDB_LOG_FILE_HEADER);
     wdb_log_close(log);
 }
 
@@ -302,7 +435,7 @@ static void test_write_failure_stops_the_log(void) {
         wdb_log *log;
         int pending;
         signal(SIGXFSZ, SIG_IGN);
-        if (wdb_log_open(file("f.wal"), 0, &log, &pending) != WDB_LOG_OK) _exit(1);
+        if (wdb_log_open(file("f"), BIG, 0, &log, &pending) != WDB_LOG_OK) _exit(1);
         uint64_t good = add(log, 1, 100);
         if (wdb_log_flush(log, good) != WDB_LOG_OK) _exit(2);
         struct rlimit lim = { 8192, RLIM_INFINITY };
@@ -342,7 +475,7 @@ static void *append_and_flush(void *arg) {
 static void test_threads(void) {
     wdb_log *log;
     int pending;
-    CHECK(wdb_log_open(file("th.wal"), 0, &log, &pending) == WDB_LOG_OK);
+    CHECK(wdb_log_open(file("th"), BIG, 0, &log, &pending) == WDB_LOG_OK);
     pthread_t th[4];
     struct writer w[4];
     for (int i = 0; i < 4; i++) {
@@ -356,7 +489,7 @@ static void test_threads(void) {
     CHECK(wdb_log_flush_all(log) == WDB_LOG_OK);
     uint64_t end = wdb_log_end(log);
     wdb_log_close(log);
-    CHECK(wdb_log_open(file("th.wal"), 0, &log, &pending) == WDB_LOG_OK && pending);
+    CHECK(wdb_log_open(file("th"), BIG, 0, &log, &pending) == WDB_LOG_OK && pending);
     CHECK(wdb_log_end(log) == end); /* no hole or overlap anywhere */
     wdb_log_close(log);
 }
@@ -370,6 +503,7 @@ int main(void) {
     RUN(test_record_damage_is_caught);
     RUN(test_append_flush_read);
     RUN(test_torn_tail);
+    RUN(test_segments);
     RUN(test_reset);
     RUN(test_write_failure_stops_the_log);
     RUN(test_threads);

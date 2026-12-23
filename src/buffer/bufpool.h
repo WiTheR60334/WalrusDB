@@ -76,7 +76,8 @@ int wdb_bp_new(wdb_bufpool *bp, wdb_page **out);
  * header it had before. */
 int wdb_bp_extend(wdb_bufpool *bp, wdb_page **out);
 
-/* Drop one pin. Pass dirty = 1 if the page was changed while pinned. Returns
+/* Drop one pin. Pass dirty = 1 if the page was changed while pinned; a page with
+ * a page_lsn may be changed only once per pin. Unlatch it first. Returns
  * WDB_DISK_INVAL if the page was not pinned. */
 int wdb_bp_unpin(wdb_bufpool *bp, wdb_page *pg, int dirty);
 
@@ -93,8 +94,41 @@ int wdb_bp_discard(wdb_bufpool *bp, wdb_pgno pgno);
  * file. */
 int wdb_bp_flush_all(wdb_bufpool *bp);
 
-/* Record lsn in the file header as the point up to which the data file has
- * everything, and sync. Call after a successful wdb_bp_flush_all. */
+/* The same, except that the file header is not written. Other threads may go on
+ * changing pages, and even discard them. */
+int wdb_bp_flush_pages(wdb_bufpool *bp);
+
+/* A page that may be newer in the pool than on disk. */
+typedef struct {
+    wdb_pgno pgno;
+    uint64_t rec_lsn; /* page_lsn of the first change that may be missing on disk */
+} wdb_dirty_page;
+
+/* List the dirty pages that have a page_lsn. *out is malloc'ed. No other thread
+ * may be changing pages. A page that is not listed has been written, though it
+ * may still need a sync. */
+int wdb_bp_dirty_pages(wdb_bufpool *bp, wdb_dirty_page **out, size_t *n);
+
+/* New bytes for part of a page. */
+typedef struct {
+    unsigned off, len;
+    const unsigned char *bytes;
+} wdb_patch;
+
+#define WDB_PATCH_WHOLE 1 /* the patches cover the page: do not read the old one */
+#define WDB_PATCH_REDO  2 /* if page_lsn is lsn or more, only return WDB_BP_NOT_NEEDED */
+#define WDB_BP_NOT_NEEDED 1
+
+/* Apply patches to page pgno and set its page_lsn, all in one step. Page 0 is the
+ * file header. If that makes the file shorter, the pages cut off leave the pool. */
+int wdb_bp_patch(wdb_bufpool *bp, wdb_pgno pgno, const wdb_patch *patches, size_t n, uint64_t lsn,
+                 int flags);
+
+/* Put an older header back; the pages it does not count leave the pool. */
+int wdb_bp_restore_header(wdb_bufpool *bp, const unsigned char *page);
+
+/* Record lsn in the file header as the point where recovery starts reading the
+ * log, and sync: the pages first, then the header. */
 int wdb_bp_set_checkpoint(wdb_bufpool *bp, uint64_t lsn);
 
 void wdb_bp_get_stats(wdb_bufpool *bp, wdb_bp_stats *out);
@@ -103,6 +137,8 @@ void wdb_bp_get_stats(wdb_bufpool *bp, wdb_bp_stats *out);
 wdb_pgno wdb_bp_root(wdb_bufpool *bp);
 uint32_t wdb_bp_tree_height(wdb_bufpool *bp);
 void     wdb_bp_set_tree(wdb_bufpool *bp, wdb_pgno root, uint32_t height);
+
+uint32_t wdb_bp_page_count(wdb_bufpool *bp); /* pages in the file, header included */
 
 /* The whole file header (page 0) as a page image; see disk.h. */
 void wdb_bp_get_header(wdb_bufpool *bp, unsigned char *page);

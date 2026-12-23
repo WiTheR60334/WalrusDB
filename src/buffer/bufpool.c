@@ -16,7 +16,9 @@ struct wdb_page {
     wdb_pgno pgno; /* WDB_PGNO_NONE if the frame is empty */
     uint32_t pins;
     int dirty;
+    uint64_t rec_lsn; /* if dirty: first change since it was clean; 0 = none logged */
     int io;
+    int flushing; /* wdb_bp_flush_* has it pinned and is writing it */
     unsigned char *data;
     pthread_rwlock_t latch;
 };
@@ -38,7 +40,7 @@ struct wdb_bufpool {
 
     pthread_mutex_t flush_mu; /* one flush at a time; taken before mu */
     pthread_mutex_t mu;
-    pthread_cond_t io_done; /* some frame's io went back to 0 */
+    pthread_cond_t io_done; /* some frame's io or flushing went back to 0 */
 
     /* page table: chained hash map, page number -> frame */
     uint32_t *buckets;
@@ -182,6 +184,7 @@ static void release_frame(wdb_bufpool *bp, uint32_t f) {
     pg->pgno = WDB_PGNO_NONE;
     pg->pins = 0;
     pg->dirty = 0;
+    pg->rec_lsn = 0;
     bp->free_frames[bp->nfree++] = f;
 }
 
@@ -195,6 +198,7 @@ static int load_page(wdb_bufpool *bp, wdb_pgno pgno, int fresh, wdb_page **out) 
     wdb_page *pg = &bp->frames[f];
     wdb_pgno old = pg->pgno;
     int old_dirty = pg->dirty;
+    uint64_t old_rec_lsn = pg->rec_lsn;
     if (old != WDB_PGNO_NONE && !old_dirty) {
         map_remove(bp, old);
         bp->evictions++;
@@ -202,6 +206,7 @@ static int load_page(wdb_bufpool *bp, wdb_pgno pgno, int fresh, wdb_page **out) 
     pg->pgno = pgno;
     pg->pins = 1;
     pg->dirty = 0;
+    pg->rec_lsn = 0;
     pg->io = 1;
     map_insert(bp, pgno, f);
     pthread_mutex_unlock(&bp->mu);
@@ -230,6 +235,7 @@ static int load_page(wdb_bufpool *bp, wdb_pgno pgno, int fresh, wdb_page **out) 
         pg->pgno = old;
         pg->pins = 0;
         pg->dirty = 1;
+        pg->rec_lsn = old_rec_lsn;
         wdb_lru_add(&bp->lru, f);
     } else {
         if (old_dirty) {
@@ -249,7 +255,8 @@ static int load_page(wdb_bufpool *bp, wdb_pgno pgno, int fresh, wdb_page **out) 
     return rc;
 }
 
-int wdb_bp_fetch(wdb_bufpool *bp, wdb_pgno pgno, wdb_page **out) {
+/* With fresh = 1, a page that is not cached is not read but starts zeroed. */
+static int fetch(wdb_bufpool *bp, wdb_pgno pgno, int fresh, wdb_page **out) {
     *out = NULL;
     if (pgno == WDB_PGNO_NONE) return WDB_DISK_RANGE;
     int rc = WDB_BP_OK;
@@ -264,16 +271,20 @@ int wdb_bp_fetch(wdb_bufpool *bp, wdb_pgno pgno, wdb_page **out) {
         *out = pg;
     } else {
         bp->misses++;
-        rc = load_page(bp, pgno, 0, out);
+        rc = load_page(bp, pgno, fresh, out);
     }
     pthread_mutex_unlock(&bp->mu);
     return rc;
 }
 
+int wdb_bp_fetch(wdb_bufpool *bp, wdb_pgno pgno, wdb_page **out) {
+    return fetch(bp, pgno, 0, out);
+}
+
 /* Forget any cached copy of pgno without writing it. Call with mu held. */
 static int drop_page(wdb_bufpool *bp, wdb_pgno pgno) {
     uint32_t f;
-    while ((f = map_find(bp, pgno)) != NIL && bp->frames[f].io)
+    while ((f = map_find(bp, pgno)) != NIL && (bp->frames[f].io || bp->frames[f].flushing))
         pthread_cond_wait(&bp->io_done, &bp->mu);
     if (f == NIL) return WDB_BP_OK;
     if (bp->frames[f].pins > 0) return WDB_BP_BUSY;
@@ -310,11 +321,20 @@ int wdb_bp_extend(wdb_bufpool *bp, wdb_page **out) {
 
 int wdb_bp_unpin(wdb_bufpool *bp, wdb_page *pg, int dirty) {
     int rc = WDB_BP_OK;
+    uint64_t lsn = 0;
+    if (dirty) {
+        wdb_page_rlock(pg);
+        lsn = wdb_get64(pg->data, WDB_PG_LSN);
+        wdb_page_runlock(pg);
+    }
     pthread_mutex_lock(&bp->mu);
     if (pg->pins == 0) {
         rc = WDB_DISK_INVAL;
     } else {
-        if (dirty) pg->dirty = 1;
+        if (dirty) {
+            if (!pg->rec_lsn) pg->rec_lsn = lsn;
+            pg->dirty = 1;
+        }
         if (--pg->pins == 0) wdb_lru_add(&bp->lru, (uint32_t)(pg - bp->frames));
     }
     pthread_mutex_unlock(&bp->mu);
@@ -335,11 +355,11 @@ int wdb_bp_discard(wdb_bufpool *bp, wdb_pgno pgno) {
     return rc;
 }
 
-int wdb_bp_flush_all(wdb_bufpool *bp) {
+/* Write the dirty pages. Call with flush_mu held: without it, a second flush
+ * could find a page marked clean while the first is still writing it, and sync
+ * too early. */
+static int write_dirty(wdb_bufpool *bp) {
     int result = WDB_BP_OK;
-    /* Without this, a second flush could find a page marked clean while the
-     * first is still writing it, and sync too early. */
-    pthread_mutex_lock(&bp->flush_mu);
     pthread_mutex_lock(&bp->mu);
     for (uint32_t f = 0; f < bp->nframes; f++) {
         wdb_page *pg = &bp->frames[f];
@@ -350,7 +370,10 @@ int wdb_bp_flush_all(wdb_bufpool *bp) {
          * again at unpin. The pin keeps the page in its frame, so no one
          * else writes it to disk meanwhile. */
         if (pg->pins++ == 0) wdb_lru_remove(&bp->lru, f);
+        uint64_t rec_lsn = pg->rec_lsn;
         pg->dirty = 0;
+        pg->rec_lsn = 0;
+        pg->flushing = 1;
         pthread_mutex_unlock(&bp->mu);
 
         unsigned char image[WDB_PAGE_SIZE]; /* the disk manager stamps its input */
@@ -364,17 +387,50 @@ int wdb_bp_flush_all(wdb_bufpool *bp) {
             bp->writebacks++;
         } else {
             pg->dirty = 1;
+            if (rec_lsn) pg->rec_lsn = rec_lsn; /* older than any set meanwhile */
             if (result == WDB_BP_OK) result = rc;
         }
+        pg->flushing = 0;
         if (--pg->pins == 0) wdb_lru_add(&bp->lru, f);
+        pthread_cond_broadcast(&bp->io_done);
     }
     pthread_mutex_unlock(&bp->mu);
+    return result;
+}
+
+int wdb_bp_flush_pages(wdb_bufpool *bp) {
+    pthread_mutex_lock(&bp->flush_mu);
+    int rc = write_dirty(bp);
+    if (rc == WDB_BP_OK) wdb_disk_sync_pages(bp->disk);
+    pthread_mutex_unlock(&bp->flush_mu);
+    return rc;
+}
+
+int wdb_bp_flush_all(wdb_bufpool *bp) {
+    pthread_mutex_lock(&bp->flush_mu);
+    int result = write_dirty(bp);
     /* The sync also writes the header, so the WAL rule applies to it too. */
     uint64_t lsn = wdb_disk_header_lsn(bp->disk); /* 0 if it never had a logged change */
     int rc = bp->hook && lsn ? bp->hook(bp->hook_ctx, lsn) : 0;
     if (rc == 0) rc = wdb_disk_sync(bp->disk);
     pthread_mutex_unlock(&bp->flush_mu);
     return result != WDB_BP_OK ? result : rc;
+}
+
+int wdb_bp_dirty_pages(wdb_bufpool *bp, wdb_dirty_page **out, size_t *n) {
+    *n = 0;
+    wdb_dirty_page *list = malloc(bp->nframes * sizeof(*list));
+    *out = list;
+    if (!list) return WDB_BP_NOMEM;
+    pthread_mutex_lock(&bp->mu);
+    for (size_t i = 0; i < bp->nframes; i++) {
+        wdb_page *pg = &bp->frames[i];
+        /* Someone may be evicting a dirty page to read another. */
+        while (pg->io) pthread_cond_wait(&bp->io_done, &bp->mu);
+        if (pg->dirty && pg->rec_lsn) list[(*n)++] = (wdb_dirty_page){ pg->pgno, pg->rec_lsn };
+    }
+    pthread_mutex_unlock(&bp->mu);
+    return WDB_BP_OK;
 }
 
 int wdb_bp_set_checkpoint(wdb_bufpool *bp, uint64_t lsn) {
@@ -404,11 +460,59 @@ void wdb_bp_set_tree(wdb_bufpool *bp, wdb_pgno root, uint32_t height) {
     wdb_disk_set_tree(bp->disk, root, height);
 }
 
+uint32_t wdb_bp_page_count(wdb_bufpool *bp) { return wdb_disk_page_count(bp->disk); }
+
 void wdb_bp_get_header(wdb_bufpool *bp, unsigned char *page) {
     wdb_disk_get_header(bp->disk, page);
 }
 void wdb_bp_set_header(wdb_bufpool *bp, const unsigned char *page) {
     wdb_disk_set_header(bp->disk, page);
+}
+
+/* ---------- undo and redo ---------- */
+
+int wdb_bp_restore_header(wdb_bufpool *bp, const unsigned char *page) {
+    int rc = WDB_BP_OK;
+    /* The pages go first: a flush must not try to write them once they are past
+     * the end of the file. */
+    wdb_pgno end = wdb_disk_page_count(bp->disk);
+    for (wdb_pgno p = wdb_get32(page, WDB_HDR_PAGE_COUNT); p < end; p++) {
+        int r = wdb_bp_discard(bp, p);
+        if (rc == WDB_BP_OK) rc = r;
+    }
+    wdb_disk_set_header(bp->disk, page);
+    return rc;
+}
+
+static void patch(unsigned char *page, const wdb_patch *patches, size_t n) {
+    for (size_t i = 0; i < n; i++) memcpy(page + patches[i].off, patches[i].bytes, patches[i].len);
+}
+
+int wdb_bp_patch(wdb_bufpool *bp, wdb_pgno pgno, const wdb_patch *patches, size_t n, uint64_t lsn,
+                 int flags) {
+    for (size_t i = 0; i < n; i++)
+        if (patches[i].off > WDB_PAGE_SIZE || patches[i].len > WDB_PAGE_SIZE - patches[i].off)
+            return WDB_DISK_INVAL;
+    if (pgno == 0) {
+        unsigned char header[WDB_PAGE_SIZE];
+        wdb_disk_get_header(bp->disk, header);
+        if ((flags & WDB_PATCH_REDO) && wdb_get64(header, WDB_HDR_LSN) >= lsn) return WDB_BP_NOT_NEEDED;
+        patch(header, patches, n);
+        wdb_put64(header, WDB_HDR_LSN, lsn);
+        return wdb_bp_restore_header(bp, header);
+    }
+    wdb_page *pg;
+    int rc = fetch(bp, pgno, flags & WDB_PATCH_WHOLE, &pg);
+    if (rc != WDB_BP_OK) return rc;
+    int skip = (flags & WDB_PATCH_REDO) && wdb_get64(pg->data, WDB_PG_LSN) >= lsn;
+    if (!skip) {
+        wdb_page_wlock(pg);
+        patch(pg->data, patches, n);
+        wdb_put64(pg->data, WDB_PG_LSN, lsn);
+        wdb_page_wunlock(pg);
+    }
+    rc = wdb_bp_unpin(bp, pg, !skip);
+    return rc == WDB_BP_OK && skip ? WDB_BP_NOT_NEEDED : rc;
 }
 
 /* ---------- pinned pages ---------- */

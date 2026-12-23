@@ -93,7 +93,35 @@ int wdb_logrec_next(const wdb_logrec *rec, size_t *pos, wdb_logrange *out) {
     return 1;
 }
 
+int wdb_logrec_is_whole(const wdb_logrec *rec) {
+    wdb_logrange r;
+    unsigned covered = 0;
+    if (rec->page == 0) return 0;
+    for (size_t pos = 0; wdb_logrec_next(rec, &pos, &r);) covered += r.len;
+    return covered == WDB_PAGE_SIZE - 16; /* all but id, LSN and checksum */
+}
+
 /* ---------- whole records ---------- */
+
+/* Does the variable part make sense for this type? */
+static int body_ok(const wdb_logrec *rec) {
+    size_t pos = 0;
+    unsigned n = 0;
+    wdb_logrange r;
+    switch (rec->type) {
+    case WDB_LOG_UPDATE:
+    case WDB_LOG_CLR:
+        while (wdb_logrec_next(rec, &pos, &r)) n++;
+        return pos == rec->ranges_len && n == rec->nranges;
+    case WDB_LOG_CHECKPOINT_TXNS:
+        return rec->ranges_len == (size_t)rec->nranges * WDB_LOGREC_TXN_ENTRY;
+    case WDB_LOG_CHECKPOINT_PAGES:
+        return rec->ranges_len == (size_t)rec->nranges * WDB_LOGREC_PAGE_ENTRY;
+    default:
+        return rec->type >= WDB_LOG_BEGIN && rec->type <= WDB_LOG_CHECKPOINT_PAGES &&
+               rec->ranges_len == 0;
+    }
+}
 
 void wdb_logrec_encode(const wdb_logrec *rec, unsigned char *buf) {
     size_t size = wdb_logrec_size(rec);
@@ -129,11 +157,6 @@ int wdb_logrec_decode(const unsigned char *buf, size_t avail, uint64_t lsn, wdb_
         .ranges = buf + WDB_LOGREC_HEADER,
         .ranges_len = length - WDB_LOGREC_MIN,
     };
-    if (rec->type < WDB_LOG_BEGIN || rec->type > WDB_LOG_END) return -1;
     /* The checksum matched, so this only fails on a record written wrongly. */
-    size_t pos = 0;
-    unsigned n = 0;
-    wdb_logrange r;
-    while (wdb_logrec_next(rec, &pos, &r)) n++;
-    return pos == rec->ranges_len && n == rec->nranges ? 0 : -1;
+    return body_ok(rec) ? 0 : -1;
 }

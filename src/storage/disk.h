@@ -84,6 +84,9 @@ int wdb_disk_free(wdb_disk *d, wdb_pgno pgno);
  * WDB_DISK_IO (a header write failed before any sync). */
 int wdb_disk_sync(wdb_disk *d);
 
+/* Make the pages written so far durable, but leave the header alone. */
+void wdb_disk_sync_pages(wdb_disk *d);
+
 /* Header fields owned by the layers above. Setters mark the header dirty;
  * the change is durable after the next wdb_disk_sync. */
 wdb_pgno wdb_disk_root(wdb_disk *d);
