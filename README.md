@@ -23,7 +23,8 @@ process had in memory. The engine syncs everything a commit depends on, but a
 
 Against SQLite and LevelDB, with every engine making the same promise: a write is on
 disk when the call returns. The data is 1 million keys with 100-byte values, and the
-cache is 16 MB.
+cache is 16 MB. The main results are from a laptop. A cloud machine with a much faster
+disk comes second, because the ranking is different there.
 
 One command measures all of it again: `bench/run_bench.sh`. The tables and charts below
 come straight from its output.
@@ -74,16 +75,40 @@ Operations per second, then 99th percentile latency. On the slower disk every sy
 
 <!-- end of results -->
 
+### On a cloud machine with a fast disk
+
+A sync takes 0.1 to 0.2 ms here, against about 4 ms on the laptop.
+
+<!-- second machine: written by bench/plot.py --second, do not edit by hand -->
+
+Measured on: Intel(R) Xeon(R) Processor @ 2.60GHz, 4 cores, 15.7 GiB of memory, ext4. [All results](bench/results/cloud-vm-2026-12-24/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
+
+Operations per second, then 99th percentile latency. The fastest is in bold, with any within 5% of it.
+
+| Workload | Threads | SQLite | LevelDB | walrusdb |
+|---|---|---|---|---|
+| Read-heavy | 4 | 65.8K, 210 µs | **158K**, 431 µs | 139K, 455 µs |
+| Balanced | 4 | 15.4K, 257 µs | 20.6K, 838 µs | **22.7K**, 657 µs |
+| Scans | 4 | 49.8K, 1.3 ms | **115K**, 338 µs | 84.3K, 492 µs |
+| Transfers | 4 | 10.3K, 249 µs | 11.5K, 833 µs | **12.6K**, 744 µs |
+| Bulk load, sorted | 1 | 508K, 33.6 ms | **1.2M**, 9.9 ms | 256K, 54.7 ms |
+| Bulk load, random | 1 | 50.5K, 304 ms | **590K**, 26.2 ms | 67.5K, 293 ms |
+| Read-heavy | 32 | 92.9K, 3.4 ms | **437K**, 1.5 ms | 257K, 2.9 ms |
+| Balanced | 32 | 16.7K, 330 µs | **66K**, 2.6 ms | 59.4K, 2.7 ms |
+| Transfers | 32 | 10.3K, 255 µs | **35.5K**, 2.3 ms | 9.5K, 16.2 ms |
+
+<!-- end of second machine -->
+
 ### What the numbers say
 
-A sync takes about 4 ms on this laptop, so what counts is how many commits an engine gets
+A sync takes about 4 ms on the laptop, so what counts is how many commits an engine gets
 into each one.
 
-**Where walrusdb does well.** With 2 to 32 threads it is the fastest at the read-heavy,
-balanced and transfer workloads. That is group commit: threads that commit at the same
-time share one sync. With up to 16 threads, a sync covers almost as many commits as there
+**Where walrusdb does well.** On the laptop, with 2 to 32 threads, it is the fastest at
+the read-heavy, balanced and transfer workloads. That is group commit: threads that commit
+at the same time share one sync. With up to 16 threads, a sync covers almost as many commits as there
 are threads. With one thread there is nothing to share, and all three engines are about
-level.
+level there. On the cloud machine it is the fastest at transfers with up to 8 threads.
 
 **Where it loses, and why.**
 
@@ -91,16 +116,14 @@ level.
   ones. It appends new data to files and sorts them later, while a B+tree changes pages in
   place, and walrusdb also logs the old bytes of each change so that it can undo it.
   SQLite beats it on sorted keys too.
-- **Very fast disks.** On a cloud VM whose disk syncs in about 0.1 ms, LevelDB is ahead
-  with scans and with many threads
-  ([results](bench/results/cloud-vm-2026-12-24/results.md)). There, sharing syncs gains
-  less. What shows instead is that writers share one lock on the tree, and that a
+- **Very fast disks.** On the cloud machine, LevelDB is ahead with scans and with many
+  threads. There, sharing syncs gains less. What shows instead is that writers share one lock on the tree, and that a
   transaction keeps its pages locked until it commits.
 - **Opening after a crash.** SQLite and LevelDB are ready sooner. Checkpoints keep
   walrusdb at about 0.2 seconds, however long it ran before. How much log is left to read
   depends on how soon after a checkpoint the crash comes.
 
-**How far to trust them.** The disk is not equally fast all the time. On this laptop a sync
+**How far to trust them.** The disk is not equally fast all the time. On the laptop a sync
 sometimes takes under 1 ms instead of 4 for a few seconds, whichever engine is running. So
 the engines take turns, the median of three runs counts, and a result measured while the
 disk was unusual is marked. Small gaps still mean little. All data fits in the memory of the

@@ -3,9 +3,12 @@
 
   bench/plot.py bench/results/laptop-2026-12-23             charts and results.md in that folder
   bench/plot.py bench/results/laptop-2026-12-23 --readme    also puts them in README.md
+  bench/plot.py bench/results/cloud-vm-2026-12-24 --second  also puts a short table in
+                                                            README.md, as the second machine
 
-run_bench.sh calls the first form. In README.md everything between the two
-"results" comments is replaced, so no number there is typed by hand.
+run_bench.sh calls the first form. In README.md everything between the "results"
+comments, or the "second machine" comments, is replaced, so no number there is typed
+by hand.
 """
 import csv
 import os
@@ -326,6 +329,15 @@ def table_main(res):
                  [[title] + compare([res.get("main", e, w) for e in ENGINES]) for w, title, _ in MAIN])
 
 
+def table_second(res):
+    """The short table for a second machine: every workload, and those with many threads."""
+    rows = [[title, "1" if w.startswith("bulkload") else "4"] + compare([res.get("main", e, w) for e in ENGINES])
+            for w, title, _ in MAIN]
+    rows += [[title, "32"] + compare([res.get("threads", e, w, threads=32) for e in ENGINES])
+             for w, title, _ in MAIN if w in ("readheavy", "balanced", "transfer")]
+    return table(["Workload", "Threads"] + [n for n, _ in ENGINES.values()], rows)
+
+
 def table_threads(res, experiment, workload):
     engines = list(ENGINES) + ["walrusdb-nogroup"]
     rows = []
@@ -404,8 +416,20 @@ def sections(res):
     return [(name, chart, title, with_note(text), in_readme) for name, chart, title, text, in_readme in s]
 
 
+def replace_in_readme(root, start, end, block):
+    readme = f"{root}/README.md"
+    old = open(readme).read()
+    new, n = re.subn(rf"(<!-- {start}:.*?-->\n).*?(<!-- {end} -->)",
+                     lambda m: m[1] + "\n" + block + "\n\n" + m[2], old, flags=re.S)
+    if n != 1:
+        sys.exit("README.md has no place for these results")
+    with open(readme, "w") as f:
+        f.write(new)
+    print("updated README.md")
+
+
 def main():
-    args = [a for a in sys.argv[1:] if a != "--readme"]
+    args = [a for a in sys.argv[1:] if a not in ("--readme", "--second")]
     if len(args) != 1:
         sys.exit(__doc__)
     out = args[0].rstrip("/")
@@ -423,23 +447,18 @@ def main():
         f.write("\n".join(page) + "\n")
     print(f"wrote {out}/results.md and {len(found)} charts")
 
+    where = os.path.relpath(os.path.abspath(out), root)
+    facts = dict(line.split(":", 1) for line in machine.splitlines() if ":" in line)
+    block = (f"Measured on: {facts['cpu'].strip()}, {facts['cores'].strip()} cores, {facts['memory'].strip()} of "
+             f"memory, {facts['filesystem'].split()[0]}. [All results]({where}/results.md) also cover 1 to 32 "
+             "threads, cache sizes, and 100 thousand to 10 million keys.\n\n")
+    if "--second" in sys.argv:
+        replace_in_readme(root, "second machine", "end of second machine",
+                          block + with_note(BOLD + "\n\n" + table_second(res)))
     if "--readme" in sys.argv:
-        where = os.path.relpath(os.path.abspath(out), root)
-        facts = dict(line.split(":", 1) for line in machine.splitlines() if ":" in line)
-        block = (f"Measured on: {facts['cpu'].strip()}, {facts['cores'].strip()} cores, {facts['memory'].strip()} of "
-                 f"memory, {facts['filesystem'].split()[0]}. [All results]({where}/results.md) also cover 1 to 32 "
-                 "threads, cache sizes, and 100 thousand to 10 million keys.\n\n")
         block += "\n\n".join(f"### {title}\n\n![{title}]({where}/{name})\n\n{text}"
                             for name, _, title, text, in_readme in found if in_readme)
-        readme = f"{root}/README.md"
-        old = open(readme).read()
-        new, n = re.subn(r"(<!-- results:.*?-->\n).*?(<!-- end of results -->)",
-                         lambda m: m[1] + "\n" + block + "\n\n" + m[2], old, flags=re.S)
-        if n != 1:
-            sys.exit("README.md has no place for the results")
-        with open(readme, "w") as f:
-            f.write(new)
-        print("updated README.md")
+        replace_in_readme(root, "results", "end of results", block)
 
 
 if __name__ == "__main__":
