@@ -2,7 +2,7 @@
 # The whole benchmark: runs every experiment on every engine, then writes the
 # numbers, the charts and a page of tables to bench/results/<label>-<date>/.
 #
-#   LABEL=laptop bench/run_bench.sh             # all of it, 75 to 90 minutes
+#   LABEL=laptop bench/run_bench.sh             # all of it, about 70 minutes
 #   QUICK=1 bench/run_bench.sh                  # the same in small, a few minutes
 #   DIR=/mnt/ssd/tmp bench/run_bench.sh         # on another disk
 #   EXPERIMENTS="threads recovery" bench/run_bench.sh   # only some of them

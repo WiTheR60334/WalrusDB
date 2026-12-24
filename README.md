@@ -30,47 +30,47 @@ come straight from its output.
 
 <!-- results: written by bench/plot.py --readme, do not edit by hand -->
 
-Measured on: 13th Gen Intel(R) Core(TM) i7-13700HX, 24 cores, 15.3 GiB of memory, btrfs. [All results](bench/results/laptop-2026-12-24/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
+Measured on: 13th Gen Intel(R) Core(TM) i7-13700HX, 24 cores, 15.3 GiB of memory, btrfs. [All results](bench/results/laptop-2026-12-24-2/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
 
 ### Throughput by workload
 
-![Throughput by workload](bench/results/laptop-2026-12-24/throughput.svg)
+![Throughput by workload](bench/results/laptop-2026-12-24-2/throughput.svg)
 
 Operations per second, then 99th percentile latency. The fastest is in bold, with any within 5% of it. Bulk loads: rows per second, and latency of a batch of 10,000. 4 threads, except for bulk loads, which have one.
 
 | Workload | SQLite | LevelDB | walrusdb |
 |---|---|---|---|
-| Read-heavy | **26.7K**, 635 µs | 11.4K, 8.4 ms | 19.3K, 4.5 ms |
-| Balanced | 494, 5.7 ms | 1.2K, 10.4 ms | **1.9K**, 6.3 ms |
-| Scans | 4.5K, 4.4 ms | 10.2K, 9.1 ms | **17.6K**, 4.5 ms |
-| Transfers | 237, 7.0 ms | 788, 14.1 ms | **922**, 9.3 ms |
-| Bulk load, sorted | 646K, 25.1 ms | **1M**, 17.0 ms | 231K, 76.6 ms |
-| Bulk load, random | 49.6K, 317 ms | **564K**, 203 ms | 58.4K, 342 ms |
+| Read-heavy | 5.2K, 4.1 ms | 11.5K, 8.2 ms | **19K**, 4.5 ms |
+| Balanced | 506, 5.6 ms | 1.2K, 10.6 ms | **1.9K**, 6.6 ms |
+| Scans | 4.7K, 4.2 ms | 11K, 8.5 ms | **19.2K**, 4.3 ms |
+| Transfers | 258, 6.5 ms | 633, 11.2 ms | **1K**, 7.6 ms |
+| Bulk load, sorted | 663K, 22.8 ms | **1.1M**, 16.4 ms | 243K, 74.5 ms |
+| Bulk load, random | 44.6K, 341 ms | **666K**, 147 ms | 53.5K, 380 ms |
 
 ### Group commit
 
-![Group commit](bench/results/laptop-2026-12-24/group-commit.svg)
+![Group commit](bench/results/laptop-2026-12-24-2/group-commit.svg)
 
 Operations per second, then 99th percentile latency. On the slower disk every sync takes 1 ms longer.
 
 | Threads | This disk, off | on | Slower disk, off | on | Commits per sync |
 |---|---|---|---|---|---|
-| 1 | 539, 5.3 ms | 530, 5.3 ms | 399, 6.6 ms | 395, 6.8 ms | 1.0 |
-| 2 | 568, 44.2 ms | 1.1K, 5.3 ms | 409, 67.3 ms | 788, 6.3 ms | 2.0 |
-| 4 | 671, 93.5 ms | 2K, 5.7 ms | 423, 125 ms | 1.5K, 6.9 ms | 3.8 |
-| 8 | 640, 289 ms | 3.8K, 6.0 ms | 448, 378 ms | 2.7K, 11.0 ms | 7.4 |
-| 16 | 646, 428 ms | 6.8K, 8.9 ms | 440, 736 ms | 6.7K, 7.9 ms | 14.1 |
-| 32 | 672, 669 ms | 12.3K, 9.2 ms | 465, 1156 ms | 8.4K, 12.7 ms | 25.1 |
+| 1 | 544, 5.0 ms | 540, 5.0 ms | 384, 6.6 ms | 430, 6.4 ms | 1.0 |
+| 2 | 526, 54.4 ms | 1K, 6.1 ms | 402, 27.7 ms | 770, 7.0 ms | 2.0 |
+| 4 | 555, 127 ms | 2K, 5.4 ms | 438, 195 ms | 1.6K, 6.5 ms | 4.0 |
+| 8 | 538, 382 ms | 3.6K, 8.6 ms | 450, 356 ms | 2.9K, 7.0 ms | 7.9 |
+| 16 | 705, 347 ms | 6.6K, 9.6 ms | 436, 722 ms | 5.5K, 10.9 ms | 15.1 |
+| 32 | 982, 278 ms | 12.9K, 9.2 ms | 465, 1262 ms | 10.1K, 11.9 ms | 28.6 |
 
 ### Recovery
 
-![Recovery](bench/results/laptop-2026-12-24/recovery.svg)
+![Recovery](bench/results/laptop-2026-12-24-2/recovery.svg)
 
 | Updates before the crash | walrusdb (log to read) | without checkpoints | SQLite | LevelDB |
 |---|---|---|---|---|
-| 60K | 202 ms (14 MB) | 216 ms (14 MB) | 1.4 ms | 12 ms |
-| 250K | 222 ms (12 MB) | 373 ms (60 MB) | 1.3 ms | 30 ms |
-| 1M | 85 ms (1 MB) | 1.1 s (241 MB) | 1.3 ms | 21 ms |
+| 60K | 202 ms (14 MB) | 194 ms (14 MB) | 1.0 ms | 17 ms |
+| 250K | 197 ms (12 MB) | 403 ms (60 MB) | 1.1 ms | 25 ms |
+| 1M | 81 ms (1 MB) | 1.1 s (241 MB) | 1.2 ms | 20 ms |
 
 <!-- end of results -->
 
@@ -79,14 +79,14 @@ Operations per second, then 99th percentile latency. On the slower disk every sy
 A sync takes about 4 ms on this laptop, so what counts is how many commits an engine gets
 into each one.
 
-**Where walrusdb does well.** From 2 to 16 threads it is the fastest at the read-heavy,
+**Where walrusdb does well.** With 2 to 32 threads it is the fastest at the read-heavy,
 balanced and transfer workloads. That is group commit: threads that commit at the same
 time share one sync, and a sync covers almost as many commits as there are threads. With
 one thread there is nothing to share, and all three engines are level.
 
 **Where it loses, and why.**
 
-- **Bulk loads.** LevelDB is many times faster. It appends new data to files and sorts
+- **Bulk loads.** LevelDB is 4 times faster with sorted keys and 12 times with random ones. It appends new data to files and sorts
   them later, while a B+tree changes pages in place, and walrusdb also logs the old
   bytes of each change so that it can undo it. SQLite beats it on sorted keys too.
 - **Very fast disks.** On a cloud VM whose disk syncs in about 0.1 ms, LevelDB is ahead
@@ -229,7 +229,7 @@ LABEL=laptop bench/run_bench.sh           # everything: numbers, tables and char
 QUICK=1 LABEL=laptop bench/run_bench.sh   # the same with little data, in about 2 minutes
 ```
 
-The full suite takes 75 to 90 minutes and writes a new folder to `bench/results/`. Every
+The full suite takes about 70 minutes and writes a new folder to `bench/results/`. Every
 result is the median of three runs of 5 seconds, and the engines take turns. Set
 `DIR` to a folder on the disk you want to measure, because the time a sync takes decides
 how fast durable writes are.

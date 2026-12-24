@@ -56,7 +56,8 @@ because the disk was faster for a moment: read-heavy with 32 threads, SQLite in 
 read-heavy row of the first table, and LevelDB with 32 threads on the slower disk. Later
 runs alternate the engines to avoid that.
 
-`cloud-vm-2026-12-24/` is the cloud VM again, measured with the engines taking turns.
+`laptop-2026-12-24-2/` and `cloud-vm-2026-12-24/` are the two to compare. Both were
+measured with the engines taking turns. The numbers in the main README are the laptop's.
 
 To run it yourself:
 

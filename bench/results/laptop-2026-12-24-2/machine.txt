@@ -1,0 +1,9 @@
+date:        2026-12-24T14:27:18+05:30
+kernel:      Linux 7.3.9-1-cachyos x86_64
+cpu:         13th Gen Intel(R) Core(TM) i7-13700HX
+cores:       24
+memory:      15.3 GiB
+filesystem:  btrfs on /dev/nvme0n1p7
+engines:     sqlite 3.55.0, leveldb 1.23, walrusdb 0b9c89c
+compiler:    cc (GCC) 16.2.1 20261122
+settings:    keys=1000000 seconds=5 runs=3 threads=4 cache_mb=16 value_size=100 unless the experiment says otherwise
