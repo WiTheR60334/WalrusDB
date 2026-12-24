@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 412" width="880" height="412" role="img" aria-label="Throughput by workload. Operations per second with 4 threads, and rows per second for bulk loads. Longer is better." font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Throughput by workload</text>
+<text x="24.0" y="55.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Operations per second with 4 threads, and rows per second for bulk loads. Longer is better.</text>
+<text x="24.0" y="92.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Read-heavy</text>
+<text x="24.0" y="110.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">95% reads, 5% writes</text>
+<path d="M86.0 122.0L86.0 206.0" stroke="#c2c2c2"/>
+<text x="78.0" y="140.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">SQLite</text>
+<path fill="#f47230" d="M86.0 127.0h55.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-55.3z"/>
+<text x="151.3" y="140.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">65.8K</text>
+<text x="78.0" y="168.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">LevelDB</text>
+<path fill="#00b894" d="M86.0 155.0h138.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-138.0z"/>
+<text x="234.0" y="168.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">158K</text>
+<text x="78.0" y="196.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">walrusdb</text>
+<path fill="#257de0" d="M86.0 183.0h120.9q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-120.9z"/>
+<text x="216.9" y="196.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">139K</text>
+<text x="310.0" y="92.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Balanced</text>
+<text x="310.0" y="110.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">50% reads, 50% writes</text>
+<path d="M372.0 122.0L372.0 206.0" stroke="#c2c2c2"/>
+<text x="364.0" y="140.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">SQLite</text>
+<path fill="#f47230" d="M372.0 127.0h92.5q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-92.5z"/>
+<text x="474.5" y="140.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">15.4K</text>
+<text x="364.0" y="168.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">LevelDB</text>
+<path fill="#00b894" d="M372.0 155.0h124.4q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-124.4z"/>
+<text x="506.4" y="168.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">20.6K</text>
+<text x="364.0" y="196.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">walrusdb</text>
+<path fill="#257de0" d="M372.0 183.0h138.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-138.0z"/>
+<text x="520.0" y="196.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">22.7K</text>
+<text x="596.0" y="92.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Scans</text>
+<text x="596.0" y="110.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">95% scans of 10 to 100 keys</text>
+<path d="M658.0 122.0L658.0 206.0" stroke="#c2c2c2"/>
+<text x="650.0" y="140.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">SQLite</text>
+<path fill="#f47230" d="M658.0 127.0h57.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-57.3z"/>
+<text x="725.3" y="140.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">49.8K</text>
+<text x="650.0" y="168.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">LevelDB</text>
+<path fill="#00b894" d="M658.0 155.0h138.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-138.0z"/>
+<text x="806.0" y="168.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">115K</text>
+<text x="650.0" y="196.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">walrusdb</text>
+<path fill="#257de0" d="M658.0 183.0h99.8q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-99.8z"/>
+<text x="767.8" y="196.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">84.3K</text>
+<text x="24.0" y="254.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Transfers</text>
+<text x="24.0" y="272.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">two keys in a transaction</text>
+<path d="M86.0 284.0L86.0 368.0" stroke="#c2c2c2"/>
+<text x="78.0" y="302.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">SQLite</text>
+<path fill="#f47230" d="M86.0 289.0h112.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-112.3z"/>
+<text x="208.3" y="302.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">10.3K</text>
+<text x="78.0" y="330.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">LevelDB</text>
+<path fill="#00b894" d="M86.0 317.0h126.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-126.2z"/>
+<text x="222.2" y="330.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">11.5K</text>
+<text x="78.0" y="358.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">walrusdb</text>
+<path fill="#257de0" d="M86.0 345.0h138.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-138.0z"/>
+<text x="234.0" y="358.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">12.6K</text>
+<text x="310.0" y="254.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Bulk load, sorted</text>
+<text x="310.0" y="272.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">10,000 rows per commit</text>
+<path d="M372.0 284.0L372.0 368.0" stroke="#c2c2c2"/>
+<text x="364.0" y="302.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">SQLite</text>
+<path fill="#f47230" d="M372.0 289.0h55.7q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-55.7z"/>
+<text x="437.7" y="302.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">508K</text>
+<text x="364.0" y="330.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">LevelDB</text>
+<path fill="#00b894" d="M372.0 317.0h138.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-138.0z"/>
+<text x="520.0" y="330.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">1.2M</text>
+<text x="364.0" y="358.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">walrusdb</text>
+<path fill="#257de0" d="M372.0 345.0h26.1q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-26.1z"/>
+<text x="408.1" y="358.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">256K</text>
+<text x="596.0" y="254.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Bulk load, random</text>
+<text x="596.0" y="272.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">10,000 rows per commit</text>
+<path d="M658.0 284.0L658.0 368.0" stroke="#c2c2c2"/>
+<text x="650.0" y="302.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">SQLite</text>
+<path fill="#f47230" d="M658.0 289.0h8.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-8.2z"/>
+<text x="676.2" y="302.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">50.5K</text>
+<text x="650.0" y="330.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">LevelDB</text>
+<path fill="#00b894" d="M658.0 317.0h138.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-138.0z"/>
+<text x="806.0" y="330.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">590K</text>
+<text x="650.0" y="358.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">walrusdb</text>
+<path fill="#257de0" d="M658.0 345.0h12.3q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-12.3z"/>
+<text x="680.3" y="358.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">67.5K</text>
+</svg>

@@ -89,9 +89,9 @@ one thread there is nothing to share, and all three engines are level.
 - **Bulk loads.** LevelDB is many times faster. It appends new data to files and sorts
   them later, while a B+tree changes pages in place, and walrusdb also logs the old
   bytes of each change so that it can undo it. SQLite beats it on sorted keys too.
-- **Very fast disks.** On a cloud VM whose disk syncs in about 50 µs, LevelDB is ahead in
-  the read-heavy and scan workloads, and with many threads
-  ([results](bench/results/cloud-vm-2026-12-23/results.md)). There, sharing syncs gains
+- **Very fast disks.** On a cloud VM whose disk syncs in about 0.1 ms, LevelDB is ahead
+  with scans and with many threads
+  ([results](bench/results/cloud-vm-2026-12-24/results.md)). There, sharing syncs gains
   less. What shows instead is that writers share one lock on the tree, and that a
   transaction keeps its pages locked until it commits.
 - **Opening after a crash.** SQLite and LevelDB are ready sooner. Checkpoints keep

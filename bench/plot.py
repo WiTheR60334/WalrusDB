@@ -81,6 +81,7 @@ class Results:
 
         Every sync is timed. If the syncs of an engine took less than half or more than
         twice as long as they usually do for it, its result says more about the disk.
+        Less than a millisecond does not count: many threads on few cores cost that too.
         """
         timed = [r for r in self.rows if r.get("sync_us")]
         for r in timed:
@@ -89,7 +90,7 @@ class Results:
             mine = [r for r in timed if (r["engine"], r["sync_delay_us"]) == test]
             usual = statistics.median(r["sync_ms"] for r in mine)
             for r in mine:
-                r["odd"] = not usual / 2 <= r["sync_ms"] <= usual * 2
+                r["odd"] = abs(r["sync_ms"] - usual) > 1 and not usual / 2 <= r["sync_ms"] <= usual * 2
 
     def has(self, experiment):
         return any(r["experiment"] == experiment for r in self.rows)
