@@ -22,16 +22,16 @@ process had in memory. The engine syncs everything a commit depends on, but a
 ## Results
 
 Against SQLite and LevelDB, with every engine making the same promise: a write is on
-disk when the call returns. The data is 1 million keys with 100-byte values, and the
-cache is 16 MB. The main results are from a laptop. A cloud machine with a much faster
-disk comes second, because the ranking is different there.
+disk when the call returns. The data is 1 million keys with 100-byte values (1,000
+accounts for transfers), and the cache is 16 MB. The main results are from a laptop. A
+cloud machine with a much faster disk comes second, because the ranking is different there.
 
 One command measures all of it again: `bench/run_bench.sh`. The tables and charts below
 come straight from its output.
 
 <!-- results: written by bench/plot.py --readme, do not edit by hand -->
 
-Measured on: 13th Gen Intel(R) Core(TM) i7-13700HX, 24 cores, 15.3 GiB of memory, btrfs. [All results](bench/results/laptop-2026-12-24-2/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
+Measured on: 13th Gen Intel(R) Core(TM) i7-13700HX, 24 CPU threads, 15.3 GiB of memory, btrfs. [All results](bench/results/laptop-2026-12-24-2/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
 
 ### Throughput by workload
 
@@ -81,7 +81,7 @@ A sync takes 0.1 to 0.2 ms here, against about 4 ms on the laptop.
 
 <!-- second machine: written by bench/plot.py --second, do not edit by hand -->
 
-Measured on: Intel(R) Xeon(R) Processor @ 2.60GHz, 4 cores, 15.7 GiB of memory, ext4. [All results](bench/results/cloud-vm-2026-12-24/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
+Measured on: Intel(R) Xeon(R) Processor @ 2.60GHz, 4 CPU threads, 15.7 GiB of memory, ext4. [All results](bench/results/cloud-vm-2026-12-24/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
 
 Operations per second, then 99th percentile latency. The fastest is in bold, with any within 5% of it.
 
@@ -106,9 +106,9 @@ into each one.
 
 **Where walrusdb does well.** On the laptop, with 2 to 32 threads, it is the fastest at
 the read-heavy, balanced and transfer workloads. That is group commit: threads that commit
-at the same time share one sync. With up to 16 threads, a sync covers almost as many commits as there
-are threads. With one thread there is nothing to share, and all three engines are about
-level there. On the cloud machine it is the fastest at transfers with up to 8 threads.
+at the same time share one sync. With up to 16 threads, a sync covers almost as many
+commits as there are threads. With one thread there is nothing to share, and all three
+engines are about level. On the cloud machine it is the fastest at transfers with up to 8 threads.
 
 **Where it loses, and why.**
 
@@ -117,8 +117,8 @@ level there. On the cloud machine it is the fastest at transfers with up to 8 th
   place, and walrusdb also logs the old bytes of each change so that it can undo it.
   SQLite beats it on sorted keys too.
 - **Very fast disks.** On the cloud machine, LevelDB is ahead with scans and with many
-  threads. There, sharing syncs gains less. What shows instead is that writers share one lock on the tree, and that a
-  transaction keeps its pages locked until it commits.
+  threads. There, sharing syncs gains less. What shows instead is that writers share one
+  lock on the tree, and that a transaction keeps its pages locked until it commits.
 - **Opening after a crash.** SQLite and LevelDB are ready sooner. Checkpoints keep
   walrusdb at about 0.2 seconds, however long it ran before. How much log is left to read
   depends on how soon after a checkpoint the crash comes.
@@ -126,7 +126,9 @@ level there. On the cloud machine it is the fastest at transfers with up to 8 th
 **How far to trust them.** The disk is not equally fast all the time. On the laptop a sync
 sometimes takes under 1 ms instead of 4 for a few seconds, whichever engine is running. So
 the engines take turns, the median of three runs counts, and a result measured while the
-disk was unusual is marked. Small gaps still mean little. All data fits in the memory of the
+disk was unusual is marked. Small gaps still mean little, above all on the cloud machine:
+there the same read-heavy test with 4 threads gave walrusdb between 139K and 210K in four
+parts of the suite, and either LevelDB or walrusdb came out ahead. All data fits in the memory of the
 machine, so none of this shows reads from a slow disk. SQLite gets a cache per connection,
 so it has more in total.
 

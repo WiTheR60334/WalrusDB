@@ -449,7 +449,8 @@ def main():
 
     where = os.path.relpath(os.path.abspath(out), root)
     facts = dict(line.split(":", 1) for line in machine.splitlines() if ":" in line)
-    block = (f"Measured on: {facts['cpu'].strip()}, {facts['cores'].strip()} cores, {facts['memory'].strip()} of "
+    cpus = facts.get("cpu threads") or facts["cores"]  # what older files call it
+    block = (f"Measured on: {facts['cpu'].strip()}, {cpus.strip()} CPU threads, {facts['memory'].strip()} of "
              f"memory, {facts['filesystem'].split()[0]}. [All results]({where}/results.md) also cover 1 to 32 "
              "threads, cache sizes, and 100 thousand to 10 million keys.\n\n")
     if "--second" in sys.argv:
