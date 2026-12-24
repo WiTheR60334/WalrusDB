@@ -33,43 +33,43 @@ come straight from its output.
 
 ### Throughput by workload
 
-![Throughput by workload](bench/results/cloud-vm-2026-12-23/throughput.svg)
+![Throughput by workload](bench/results/laptop-2026-12-24/throughput.svg)
 
 Operations per second, then 99th percentile latency. The fastest is in bold, with any within 5% of it. Bulk loads: rows per second, and latency of a batch of 10,000. 4 threads, except for bulk loads, which have one.
 
 | Workload | SQLite | LevelDB | walrusdb |
 |---|---|---|---|
-| Read-heavy | 80.9K, 198 µs | **193K**, 381 µs | 162K, 418 µs |
-| Balanced | 20.6K, 220 µs | **29.2K**, 834 µs | **29.7K**, 566 µs |
-| Scans | 49.6K, 313 µs | **147K**, 345 µs | 104K, 445 µs |
-| Transfers | 13.2K, 221 µs | 14.2K, 817 µs | **15.9K**, 687 µs |
-| Bulk load, sorted | 822K, 16.8 ms | **1.7M**, 6.8 ms | 384K, 40.9 ms |
-| Bulk load, random | 62.2K, 243 ms | **816K**, 59.8 ms | 90K, 199 ms |
+| Read-heavy | **26.7K**, 635 µs | 11.4K, 8.4 ms | 19.3K, 4.5 ms |
+| Balanced | 494, 5.7 ms | 1.2K, 10.4 ms | **1.9K**, 6.3 ms |
+| Scans | 4.5K, 4.4 ms | 10.2K, 9.1 ms | **17.6K**, 4.5 ms |
+| Transfers | 237, 7.0 ms | 788, 14.1 ms | **922**, 9.3 ms |
+| Bulk load, sorted | 646K, 25.1 ms | **1M**, 17.0 ms | 231K, 76.6 ms |
+| Bulk load, random | 49.6K, 317 ms | **564K**, 203 ms | 58.4K, 342 ms |
 
 ### Group commit
 
-![Group commit](bench/results/cloud-vm-2026-12-23/group-commit.svg)
+![Group commit](bench/results/laptop-2026-12-24/group-commit.svg)
 
 Operations per second, then 99th percentile latency. On the slower disk every sync takes 1 ms longer.
 
 | Threads | This disk, off | on | Slower disk, off | on | Commits per sync |
 |---|---|---|---|---|---|
-| 1 | 27.3K, 175 µs | 27.4K, 167 µs | 1.4K, 1.9 ms | 1.4K, 1.8 ms | 1.0 |
-| 2 | 28.5K, 311 µs | 27.5K, 308 µs | 1.4K, 18.7 ms | 2.6K, 1.9 ms | 2.0 |
-| 4 | 29.5K, 1.0 ms | 32.2K, 441 µs | 1.4K, 25.8 ms | 4.8K, 2.1 ms | 3.8 |
-| 8 | 26.7K, 3.1 ms | 41.2K, 820 µs | 1.4K, 113 ms | 8.5K, 2.3 ms | 7.4 |
-| 16 | 29.1K, 4.9 ms | 53.8K, 1.5 ms | 1.4K, 247 ms | 12.6K, 4.4 ms | 13.1 |
-| 32 | 24.8K, 15.8 ms | 58.1K, 3.1 ms | 1.4K, 598 ms | 19.2K, 6.1 ms | 21.9 |
+| 1 | 539, 5.3 ms | 530, 5.3 ms | 399, 6.6 ms | 395, 6.8 ms | 1.0 |
+| 2 | 568, 44.2 ms | 1.1K, 5.3 ms | 409, 67.3 ms | 788, 6.3 ms | 2.0 |
+| 4 | 671, 93.5 ms | 2K, 5.7 ms | 423, 125 ms | 1.5K, 6.9 ms | 3.8 |
+| 8 | 640, 289 ms | 3.8K, 6.0 ms | 448, 378 ms | 2.7K, 11.0 ms | 7.4 |
+| 16 | 646, 428 ms | 6.8K, 8.9 ms | 440, 736 ms | 6.7K, 7.9 ms | 14.1 |
+| 32 | 672, 669 ms | 12.3K, 9.2 ms | 465, 1156 ms | 8.4K, 12.7 ms | 25.1 |
 
 ### Recovery
 
-![Recovery](bench/results/cloud-vm-2026-12-23/recovery.svg)
+![Recovery](bench/results/laptop-2026-12-24/recovery.svg)
 
 | Updates before the crash | walrusdb (log to read) | without checkpoints | SQLite | LevelDB |
 |---|---|---|---|---|
-| 60K | 192 ms (14 MB) | 184 ms (14 MB) | 1.7 ms | 36 ms |
-| 250K | 182 ms (12 MB) | 507 ms (60 MB) | 1.8 ms | 33 ms |
-| 1M | 62 ms (1 MB) | 1.7 s (241 MB) | 1.8 ms | 16 ms |
+| 60K | 202 ms (14 MB) | 216 ms (14 MB) | 1.4 ms | 12 ms |
+| 250K | 222 ms (12 MB) | 373 ms (60 MB) | 1.3 ms | 30 ms |
+| 1M | 85 ms (1 MB) | 1.1 s (241 MB) | 1.3 ms | 21 ms |
 
 <!-- end of results -->
 

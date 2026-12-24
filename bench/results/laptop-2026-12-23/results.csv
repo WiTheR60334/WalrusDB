@@ -1,0 +1,14 @@
+date,engine,workload,run,keys,ops,threads,value_size,cache_mb,ops_per_sec,p50_us,p99_us,seconds,errors,latency_unit,check,kernel,machine,durable,commits,syncs,sync_delay_us,log_mb,experiment
+2026-12-23T18:43:31,sqlite,readheavy,1,1000000,50000,4,100,16,26713.8,3.0,645.3,1.872,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,2429,0,,main
+2026-12-23T18:43:33,sqlite,readheavy,2,1000000,50000,4,100,16,23400.4,2.6,643.0,2.137,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,2530,0,,main
+2026-12-23T18:43:42,sqlite,readheavy,3,1000000,50000,4,100,16,5693.8,3.6,4304.2,8.782,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,2534,0,,main
+2026-12-23T18:43:42,sqlite,readheavy,median,1000000,50000,4,100,16,23400.4,2.6,643.0,2.137,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,2530,0,,main
+2026-12-23T18:43:47,leveldb,readheavy,1,1000000,50000,4,100,16,11398.0,1.9,8871.1,4.387,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1030,0,,main
+2026-12-23T18:43:52,leveldb,readheavy,2,1000000,50000,4,100,16,11012.4,2.0,8746.4,4.540,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1062,0,,main
+2026-12-23T18:43:57,leveldb,readheavy,3,1000000,50000,4,100,16,10546.7,2.0,8997.7,4.741,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1085,0,,main
+2026-12-23T18:43:57,leveldb,readheavy,median,1000000,50000,4,100,16,11012.4,2.0,8746.4,4.540,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1062,0,,main
+2026-12-23T18:44:04,walrusdb,readheavy,1,1000000,50000,4,100,16,19194.8,2.6,4606.4,2.605,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,main
+2026-12-23T18:44:07,walrusdb,readheavy,2,1000000,50000,4,100,16,18410.4,2.6,4550.2,2.716,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,main
+2026-12-23T18:44:09,walrusdb,readheavy,3,1000000,50000,4,100,16,17365.4,2.5,4709.2,2.879,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,651,0,,main
+2026-12-23T18:44:09,walrusdb,readheavy,median,1000000,50000,4,100,16,18410.4,2.6,4550.2,2.716,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,main
+2026-12-23T18:45:44,sqlite,balanced,1,1000000,50000,4,100,16,539.0,539.2,5760.4,92.760,1,per-op latency,,7.3.9-1-cachyos,x86_64,yes,24971,25120,0,,main

@@ -1,0 +1,589 @@
+date,engine,workload,run,keys,ops,threads,value_size,cache_mb,ops_per_sec,p50_us,p99_us,seconds,errors,latency_unit,check,kernel,machine,durable,commits,syncs,sync_delay_us,log_mb,experiment
+2026-12-24T10:35:21,sqlite,readheavy,1,1000000,50000,4,100,16,29348.2,3.0,619.0,1.704,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,2429,0,,main
+2026-12-24T10:35:23,sqlite,readheavy,2,1000000,50000,4,100,16,26745.5,2.7,635.3,1.869,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,2526,0,,main
+2026-12-24T10:35:28,sqlite,readheavy,3,1000000,42351,4,100,16,8464.2,3.5,3681.7,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2125,2144,0,,main
+2026-12-24T10:35:28,sqlite,readheavy,median,1000000,50000,4,100,16,26745.5,2.7,635.3,1.869,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,2526,0,,main
+2026-12-24T10:35:33,leveldb,readheavy,1,1000000,50000,4,100,16,12428.3,2.0,7742.5,4.023,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1069,0,,main
+2026-12-24T10:35:38,leveldb,readheavy,2,1000000,50000,4,100,16,11037.5,2.2,8553.6,4.530,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1088,0,,main
+2026-12-24T10:35:42,leveldb,readheavy,3,1000000,50000,4,100,16,11424.2,2.1,8385.8,4.377,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1084,0,,main
+2026-12-24T10:35:42,leveldb,readheavy,median,1000000,50000,4,100,16,11424.2,2.1,8385.8,4.377,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1084,0,,main
+2026-12-24T10:35:49,walrusdb,readheavy,1,1000000,50000,4,100,16,19320.5,2.5,4523.4,2.588,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,613,0,,main
+2026-12-24T10:35:52,walrusdb,readheavy,2,1000000,50000,4,100,16,19685.3,2.7,4174.2,2.540,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,642,0,,main
+2026-12-24T10:35:54,walrusdb,readheavy,3,1000000,50000,4,100,16,18821.5,2.8,4438.2,2.657,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,652,0,,main
+2026-12-24T10:35:54,walrusdb,readheavy,median,1000000,50000,4,100,16,19320.5,2.5,4523.4,2.588,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,613,0,,main
+2026-12-24T10:36:01,sqlite,balanced,1,1000000,2584,4,100,16,506.2,72.9,6144.2,5.104,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1254,1261,0,,main
+2026-12-24T10:36:06,sqlite,balanced,2,1000000,2517,4,100,16,493.6,3143.6,5737.4,5.100,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1277,1287,0,,main
+2026-12-24T10:36:12,sqlite,balanced,3,1000000,2426,4,100,16,475.2,3171.4,6694.7,5.105,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1263,1276,0,,main
+2026-12-24T10:36:12,sqlite,balanced,median,1000000,2517,4,100,16,493.6,3143.6,5737.4,5.100,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1277,1287,0,,main
+2026-12-24T10:36:18,leveldb,balanced,1,1000000,6356,4,100,16,1270.4,45.5,10801.1,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3086,1280,0,,main
+2026-12-24T10:36:23,leveldb,balanced,2,1000000,6123,4,100,16,1222.3,3145.2,10407.3,5.010,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3072,1283,0,,main
+2026-12-24T10:36:28,leveldb,balanced,3,1000000,5982,4,100,16,1195.9,57.3,12767.6,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2980,1230,0,,main
+2026-12-24T10:36:28,leveldb,balanced,median,1000000,6123,4,100,16,1222.3,3145.2,10407.3,5.010,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3072,1283,0,,main
+2026-12-24T10:36:37,walrusdb,balanced,1,1000000,9630,4,100,16,1924.9,145.3,6543.8,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,4674,1178,0,,main
+2026-12-24T10:36:42,walrusdb,balanced,2,1000000,9048,4,100,16,1808.9,1295.3,7141.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,4521,1142,0,,main
+2026-12-24T10:36:47,walrusdb,balanced,3,1000000,9377,4,100,16,1874.0,3169.6,6299.5,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,4699,1182,0,,main
+2026-12-24T10:36:47,walrusdb,balanced,median,1000000,9377,4,100,16,1874.0,3169.6,6299.5,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,4699,1182,0,,main
+2026-12-24T10:36:54,sqlite,scan,1,1000000,23024,4,100,16,4509.2,9.7,4710.6,5.106,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1121,1134,0,,main
+2026-12-24T10:36:59,sqlite,scan,2,1000000,22589,4,100,16,4443.0,9.9,4724.5,5.084,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1124,1131,0,,main
+2026-12-24T10:37:04,sqlite,scan,3,1000000,22499,4,100,16,4468.3,10.4,4394.3,5.035,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1189,1219,0,,main
+2026-12-24T10:37:04,sqlite,scan,median,1000000,22499,4,100,16,4468.3,10.4,4394.3,5.035,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1189,1219,0,,main
+2026-12-24T10:37:10,leveldb,scan,1,1000000,50000,4,100,16,10238.4,6.2,9120.4,4.884,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2440,1097,0,,main
+2026-12-24T10:37:15,leveldb,scan,2,1000000,50000,4,100,16,10394.7,6.2,9021.2,4.810,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2437,1102,0,,main
+2026-12-24T10:37:20,leveldb,scan,3,1000000,48418,4,100,16,9671.7,6.4,9514.3,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2441,1087,0,,main
+2026-12-24T10:37:20,leveldb,scan,median,1000000,50000,4,100,16,10238.4,6.2,9120.4,4.884,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2440,1097,0,,main
+2026-12-24T10:37:27,walrusdb,scan,1,1000000,50000,4,100,16,18230.7,5.5,4659.2,2.743,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2440,629,0,,main
+2026-12-24T10:37:30,walrusdb,scan,2,1000000,50000,4,100,16,16659.3,5.2,4953.6,3.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2437,636,0,,main
+2026-12-24T10:37:33,walrusdb,scan,3,1000000,50000,4,100,16,17648.6,5.7,4466.3,2.833,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2520,664,0,,main
+2026-12-24T10:37:33,walrusdb,scan,median,1000000,50000,4,100,16,17648.6,5.7,4466.3,2.833,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2520,664,0,,main
+2026-12-24T10:37:39,sqlite,transfer,1,1000,1229,4,100,16,237.3,3927.2,6987.6,5.180,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1229,1239,0,,main
+2026-12-24T10:37:44,sqlite,transfer,2,1000,1966,4,100,16,372.4,2345.9,5038.2,5.279,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1966,1982,0,,main
+2026-12-24T10:37:49,sqlite,transfer,3,1000,1178,4,100,16,223.0,4137.1,6189.4,5.283,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1178,1188,0,,main
+2026-12-24T10:37:49,sqlite,transfer,median,1000,1229,4,100,16,237.3,3927.2,6987.6,5.180,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1229,1239,0,,main
+2026-12-24T10:37:54,leveldb,transfer,1,1000,2893,4,100,16,577.6,7331.4,12400.9,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2893,1180,0,,main
+2026-12-24T10:37:59,leveldb,transfer,2,1000,10012,4,100,16,2002.2,1171.9,9738.4,5.000,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,10012,4346,0,,main
+2026-12-24T10:38:04,leveldb,transfer,3,1000,3948,4,100,16,788.5,4786.0,14142.5,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,3948,1702,0,,main
+2026-12-24T10:38:04,leveldb,transfer,median,1000,3948,4,100,16,788.5,4786.0,14142.5,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,3948,1702,0,,main
+2026-12-24T10:38:09,walrusdb,transfer,1,1000,4611,4,100,16,922.1,4082.9,9295.3,5.000,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,4611,1179,0,,main
+2026-12-24T10:38:14,walrusdb,transfer,2,1000,4627,4,100,16,925.1,4093.3,9020.9,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,4627,1174,0,,main
+2026-12-24T10:38:19,walrusdb,transfer,3,1000,4521,4,100,16,904.0,4090.4,9338.3,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,4521,1152,0,,main
+2026-12-24T10:38:19,walrusdb,transfer,median,1000,4611,4,100,16,922.1,4082.9,9295.3,5.000,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,4611,1179,0,,main
+2026-12-24T10:38:21,sqlite,bulkload-sorted,1,1000000,1000000,4,100,16,641484.9,13673.5,24480.2,1.559,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:38:41,sqlite,bulkload-random,1,1000000,1000000,4,100,16,49602.2,218816.7,317091.6,20.160,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:38:43,sqlite,bulkload-sorted,2,1000000,1000000,4,100,16,649714.6,13157.1,25191.2,1.539,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:04,sqlite,bulkload-random,2,1000000,1000000,4,100,16,47688.6,227324.6,347518.0,20.969,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:05,sqlite,bulkload-sorted,3,1000000,1000000,4,100,16,646296.6,13740.1,25126.2,1.547,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:25,sqlite,bulkload-random,3,1000000,1000000,4,100,16,50632.5,227392.0,303481.7,19.750,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:25,sqlite,bulkload-sorted,median,1000000,1000000,4,100,16,646296.6,13740.1,25126.2,1.547,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:25,sqlite,bulkload-random,median,1000000,1000000,4,100,16,49602.2,218816.7,317091.6,20.160,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:26,leveldb,bulkload-sorted,1,1000000,1000000,4,100,16,1028659.9,7709.4,16066.5,0.972,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:28,leveldb,bulkload-random,1,1000000,1000000,4,100,16,563637.3,11452.5,202701.2,1.774,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:29,leveldb,bulkload-sorted,2,1000000,1000000,4,100,16,1014550.0,8712.9,16973.7,0.986,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:31,leveldb,bulkload-random,2,1000000,1000000,4,100,16,580398.5,11328.5,156993.2,1.723,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:32,leveldb,bulkload-sorted,3,1000000,1000000,4,100,16,997641.8,8879.6,17734.2,1.002,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:34,leveldb,bulkload-random,3,1000000,1000000,4,100,16,559157.9,11025.1,209946.1,1.788,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:34,leveldb,bulkload-sorted,median,1000000,1000000,4,100,16,1014550.0,8712.9,16973.7,0.986,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:34,leveldb,bulkload-random,median,1000000,1000000,4,100,16,563637.3,11452.5,202701.2,1.774,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:38,walrusdb,bulkload-sorted,1,1000000,1000000,4,100,16,230769.7,37054.8,80191.6,4.333,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:39:55,walrusdb,bulkload-random,1,1000000,1000000,4,100,16,58412.3,166398.7,342312.8,17.120,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:00,walrusdb,bulkload-sorted,2,1000000,1000000,4,100,16,231011.9,36528.6,76595.3,4.329,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:17,walrusdb,bulkload-random,2,1000000,1000000,4,100,16,57054.2,169402.1,401623.5,17.527,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:22,walrusdb,bulkload-sorted,3,1000000,1000000,4,100,16,239955.1,35545.6,70006.7,4.167,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:39,walrusdb,bulkload-random,3,1000000,1000000,4,100,16,60757.1,155609.4,331522.3,16.459,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:39,walrusdb,bulkload-sorted,median,1000000,1000000,4,100,16,231011.9,36528.6,76595.3,4.329,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:39,walrusdb,bulkload-random,median,1000000,1000000,4,100,16,58412.3,166398.7,342312.8,17.120,0,per-batch latency (10000 rows),,7.3.9-1-cachyos,x86_64,yes,,,0,,main
+2026-12-24T10:40:45,sqlite,readheavy,1,1000000,36258,1,100,16,7248.8,3.5,3591.1,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1781,1788,0,,threads
+2026-12-24T10:40:50,sqlite,readheavy,2,1000000,26549,1,100,16,5306.1,3.5,3936.9,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1330,1334,0,,threads
+2026-12-24T10:40:55,sqlite,readheavy,3,1000000,25636,1,100,16,5121.8,3.6,3933.4,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1308,1315,0,,threads
+2026-12-24T10:40:55,sqlite,readheavy,median,1000000,26549,1,100,16,5306.1,3.5,3936.9,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1330,1334,0,,threads
+2026-12-24T10:41:01,leveldb,readheavy,1,1000000,27678,1,100,16,5532.5,2.4,3920.3,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1358,1363,0,,threads
+2026-12-24T10:41:06,leveldb,readheavy,2,1000000,26410,1,100,16,5279.0,2.8,3999.5,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1324,1324,0,,threads
+2026-12-24T10:41:11,leveldb,readheavy,3,1000000,25473,1,100,16,5093.2,2.9,4093.0,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1300,1300,0,,threads
+2026-12-24T10:41:11,leveldb,readheavy,median,1000000,26410,1,100,16,5279.0,2.8,3999.5,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1324,1324,0,,threads
+2026-12-24T10:41:21,walrusdb,readheavy,1,1000000,27992,1,100,16,5595.7,2.5,3642.4,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1376,1376,0,,threads
+2026-12-24T10:41:26,walrusdb,readheavy,2,1000000,27685,1,100,16,5535.0,2.5,3746.7,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1391,1394,0,,threads
+2026-12-24T10:41:31,walrusdb,readheavy,3,1000000,26825,1,100,16,5362.5,2.6,3856.8,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1359,1359,0,,threads
+2026-12-24T10:41:31,walrusdb,readheavy,median,1000000,27685,1,100,16,5535.0,2.5,3746.7,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1391,1394,0,,threads
+2026-12-24T10:41:40,walrusdb-nogroup,readheavy,1,1000000,26912,1,100,16,5380.9,2.6,3839.9,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1330,1330,0,,threads
+2026-12-24T10:41:45,walrusdb-nogroup,readheavy,2,1000000,27536,1,100,16,5505.0,2.6,3799.2,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1383,1386,0,,threads
+2026-12-24T10:41:50,walrusdb-nogroup,readheavy,3,1000000,26140,1,100,16,5226.8,2.9,3764.8,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1332,1332,0,,threads
+2026-12-24T10:41:50,walrusdb-nogroup,readheavy,median,1000000,26912,1,100,16,5380.9,2.6,3839.9,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1330,1330,0,,threads
+2026-12-24T10:41:57,sqlite,balanced,1,1000000,2753,1,100,16,550.1,74.7,5954.2,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1301,1305,0,,threads
+2026-12-24T10:42:02,sqlite,balanced,2,1000000,2535,1,100,16,506.7,3131.4,5699.8,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1278,1285,0,,threads
+2026-12-24T10:42:07,sqlite,balanced,3,1000000,2532,1,100,16,506.2,3138.8,5725.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1285,1289,0,,threads
+2026-12-24T10:42:07,sqlite,balanced,median,1000000,2535,1,100,16,506.7,3131.4,5699.8,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1278,1285,0,,threads
+2026-12-24T10:42:13,leveldb,balanced,1,1000000,2998,1,100,16,599.5,44.2,4991.5,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1425,1430,0,,threads
+2026-12-24T10:42:18,leveldb,balanced,2,1000000,2656,1,100,16,531.0,3125.3,5167.5,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1338,1338,0,,threads
+2026-12-24T10:42:23,leveldb,balanced,3,1000000,2736,1,100,16,546.8,3117.8,5131.6,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1378,1378,0,,threads
+2026-12-24T10:42:23,leveldb,balanced,median,1000000,2736,1,100,16,546.8,3117.8,5131.6,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1378,1378,0,,threads
+2026-12-24T10:42:32,walrusdb,balanced,1,1000000,2916,1,100,16,582.9,28.3,5015.5,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1386,1386,0,,threads
+2026-12-24T10:42:37,walrusdb,balanced,2,1000000,2653,1,100,16,530.3,3104.4,5345.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1337,1340,0,,threads
+2026-12-24T10:42:42,walrusdb,balanced,3,1000000,2626,1,100,16,524.9,3122.8,5775.1,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1333,1333,0,,threads
+2026-12-24T10:42:42,walrusdb,balanced,median,1000000,2653,1,100,16,530.3,3104.4,5345.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1337,1340,0,,threads
+2026-12-24T10:42:51,walrusdb-nogroup,balanced,1,1000000,2796,1,100,16,558.9,27.2,5501.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1324,1324,0,,threads
+2026-12-24T10:42:56,walrusdb-nogroup,balanced,2,1000000,2698,1,100,16,539.2,3114.0,5278.3,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1362,1365,0,,threads
+2026-12-24T10:43:01,walrusdb-nogroup,balanced,3,1000000,2491,1,100,16,497.9,3133.0,5960.2,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1263,1263,0,,threads
+2026-12-24T10:43:01,walrusdb-nogroup,balanced,median,1000000,2698,1,100,16,539.2,3114.0,5278.3,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1362,1365,0,,threads
+2026-12-24T10:43:07,sqlite,transfer,1,1000,1230,1,100,16,245.9,3913.1,7479.6,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1230,1237,0,,threads
+2026-12-24T10:43:12,sqlite,transfer,2,1000,1248,1,100,16,249.5,3838.9,7111.6,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1248,1255,0,,threads
+2026-12-24T10:43:17,sqlite,transfer,3,1000,1258,1,100,16,251.5,3747.1,6847.2,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1258,1268,0,,threads
+2026-12-24T10:43:17,sqlite,transfer,median,1000,1248,1,100,16,249.5,3838.9,7111.6,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1248,1255,0,,threads
+2026-12-24T10:43:22,leveldb,transfer,1,1000,1283,1,100,16,256.5,3668.7,6262.9,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1283,1283,0,,threads
+2026-12-24T10:43:27,leveldb,transfer,2,1000,1305,1,100,16,260.7,3584.0,6241.8,5.005,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1305,1305,0,,threads
+2026-12-24T10:43:32,leveldb,transfer,3,1000,1224,1,100,16,244.7,3848.3,6832.5,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1224,1224,0,,threads
+2026-12-24T10:43:32,leveldb,transfer,median,1000,1283,1,100,16,256.5,3668.7,6262.9,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1283,1283,0,,threads
+2026-12-24T10:43:37,walrusdb,transfer,1,1000,1320,1,100,16,263.8,3562.0,6157.2,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1320,1320,0,,threads
+2026-12-24T10:43:42,walrusdb,transfer,2,1000,1275,1,100,16,254.9,3662.6,6577.1,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1275,1275,0,,threads
+2026-12-24T10:43:47,walrusdb,transfer,3,1000,1226,1,100,16,245.1,3811.0,7189.1,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1226,1226,0,,threads
+2026-12-24T10:43:47,walrusdb,transfer,median,1000,1275,1,100,16,254.9,3662.6,6577.1,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1275,1275,0,,threads
+2026-12-24T10:43:52,walrusdb-nogroup,transfer,1,1000,1318,1,100,16,263.5,3453.3,6923.6,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1318,1318,0,,threads
+2026-12-24T10:43:57,walrusdb-nogroup,transfer,2,1000,1342,1,100,16,268.2,3537.2,5863.1,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1342,1342,0,,threads
+2026-12-24T10:44:02,walrusdb-nogroup,transfer,3,1000,1350,1,100,16,269.9,3479.3,6370.1,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1350,1350,0,,threads
+2026-12-24T10:44:02,walrusdb-nogroup,transfer,median,1000,1342,1,100,16,268.2,3537.2,5863.1,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1342,1342,0,,threads
+2026-12-24T10:44:09,sqlite,readheavy,1,1000000,27408,2,100,16,5345.7,4.3,3981.4,5.127,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1314,1319,0,,threads
+2026-12-24T10:44:14,sqlite,readheavy,2,1000000,31162,2,100,16,6154.6,3.5,3685.9,5.063,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1553,1573,0,,threads
+2026-12-24T10:44:16,sqlite,readheavy,3,1000000,50000,2,100,16,17665.7,2.8,1857.4,2.830,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2514,2525,0,,threads
+2026-12-24T10:44:16,sqlite,readheavy,median,1000000,31162,2,100,16,6154.6,3.5,3685.9,5.063,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1553,1573,0,,threads
+2026-12-24T10:44:22,leveldb,readheavy,1,1000000,49495,2,100,16,9895.5,1.9,4543.1,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2463,2204,0,,threads
+2026-12-24T10:44:27,leveldb,readheavy,2,1000000,30231,2,100,16,6044.5,4.5,8165.0,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1530,1197,0,,threads
+2026-12-24T10:44:32,leveldb,readheavy,3,1000000,31258,2,100,16,6248.7,2.3,8331.6,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1571,1183,0,,threads
+2026-12-24T10:44:32,leveldb,readheavy,median,1000000,31258,2,100,16,6248.7,2.3,8331.6,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1571,1183,0,,threads
+2026-12-24T10:44:41,walrusdb,readheavy,1,1000000,48088,2,100,16,9610.9,2.6,4577.4,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2392,1202,0,,threads
+2026-12-24T10:44:46,walrusdb,readheavy,2,1000000,47193,2,100,16,9433.7,2.4,4558.4,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2398,1199,0,,threads
+2026-12-24T10:44:51,walrusdb,readheavy,3,1000000,49983,2,100,16,9995.7,2.6,4265.0,5.000,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2514,1271,0,,threads
+2026-12-24T10:44:51,walrusdb,readheavy,median,1000000,48088,2,100,16,9610.9,2.6,4577.4,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2392,1202,0,,threads
+2026-12-24T10:45:01,walrusdb-nogroup,readheavy,1,1000000,28639,2,100,16,5718.8,2.8,7853.6,5.008,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1393,1393,0,,threads
+2026-12-24T10:45:06,walrusdb-nogroup,readheavy,2,1000000,28044,2,100,16,5605.2,3.3,7647.5,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1412,1415,0,,threads
+2026-12-24T10:45:11,walrusdb-nogroup,readheavy,3,1000000,25383,2,100,16,5070.0,5.8,7899.1,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1269,1269,0,,threads
+2026-12-24T10:45:11,walrusdb-nogroup,readheavy,median,1000000,28044,2,100,16,5605.2,3.3,7647.5,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1412,1415,0,,threads
+2026-12-24T10:45:18,sqlite,balanced,1,1000000,2547,2,100,16,496.1,74.2,6023.3,5.134,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1244,1249,0,,threads
+2026-12-24T10:45:23,sqlite,balanced,2,1000000,2457,2,100,16,482.1,3146.9,5693.6,5.096,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1245,1255,0,,threads
+2026-12-24T10:45:28,sqlite,balanced,3,1000000,2421,2,100,16,479.5,3178.7,5543.0,5.049,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1253,1258,0,,threads
+2026-12-24T10:45:28,sqlite,balanced,median,1000000,2457,2,100,16,482.1,3146.9,5693.6,5.096,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1245,1255,0,,threads
+2026-12-24T10:45:34,leveldb,balanced,1,1000000,3431,2,100,16,685.2,50.0,9904.3,5.008,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1675,1191,0,,threads
+2026-12-24T10:45:39,leveldb,balanced,2,1000000,3467,2,100,16,693.2,3133.9,9563.8,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1746,1236,0,,threads
+2026-12-24T10:45:44,leveldb,balanced,3,1000000,3279,2,100,16,655.5,3247.6,10466.2,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1667,1181,0,,threads
+2026-12-24T10:45:44,leveldb,balanced,median,1000000,3431,2,100,16,685.2,50.0,9904.3,5.008,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1675,1191,0,,threads
+2026-12-24T10:45:53,walrusdb,balanced,1,1000000,5450,2,100,16,1089.6,42.2,5271.0,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2605,1306,0,,threads
+2026-12-24T10:45:58,walrusdb,balanced,2,1000000,5316,2,100,16,1062.5,3117.1,5270.9,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2678,1339,0,,threads
+2026-12-24T10:46:03,walrusdb,balanced,3,1000000,5020,2,100,16,1003.8,3208.6,6110.4,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2578,1289,0,,threads
+2026-12-24T10:46:03,walrusdb,balanced,median,1000000,5316,2,100,16,1062.5,3117.1,5270.9,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2678,1339,0,,threads
+2026-12-24T10:46:13,walrusdb-nogroup,balanced,1,1000000,2898,2,100,16,579.5,41.6,36831.8,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1420,1420,0,,threads
+2026-12-24T10:46:18,walrusdb-nogroup,balanced,2,1000000,2842,2,100,16,567.7,3105.3,44199.8,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1427,1430,0,,threads
+2026-12-24T10:46:23,walrusdb-nogroup,balanced,3,1000000,2775,2,100,16,555.0,3130.4,33137.9,5.000,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1395,1395,0,,threads
+2026-12-24T10:46:23,walrusdb-nogroup,balanced,median,1000000,2842,2,100,16,567.7,3105.3,44199.8,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1427,1430,0,,threads
+2026-12-24T10:46:28,sqlite,transfer,1,1000,1321,2,100,16,262.3,3642.6,5822.8,5.037,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1321,1329,0,,threads
+2026-12-24T10:46:33,sqlite,transfer,2,1000,1319,2,100,16,261.5,3581.4,6750.5,5.043,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1319,1330,0,,threads
+2026-12-24T10:46:38,sqlite,transfer,3,1000,1303,2,100,16,258.7,3666.9,6550.1,5.038,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1303,1311,0,,threads
+2026-12-24T10:46:38,sqlite,transfer,median,1000,1319,2,100,16,261.5,3581.4,6750.5,5.043,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1319,1330,0,,threads
+2026-12-24T10:46:43,leveldb,transfer,1,1000,1618,2,100,16,323.2,6850.2,10771.9,5.006,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1618,1317,0,,threads
+2026-12-24T10:46:48,leveldb,transfer,2,1000,1601,2,100,16,320.1,6853.9,10751.5,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1601,1301,0,,threads
+2026-12-24T10:46:53,leveldb,transfer,3,1000,1636,2,100,16,326.7,6633.3,11363.8,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1636,1323,0,,threads
+2026-12-24T10:46:53,leveldb,transfer,median,1000,1618,2,100,16,323.2,6850.2,10771.9,5.006,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1618,1317,0,,threads
+2026-12-24T10:46:58,walrusdb,transfer,1,1000,2635,2,100,16,526.6,3632.1,5670.6,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2635,1320,0,,threads
+2026-12-24T10:47:03,walrusdb,transfer,2,1000,2565,2,100,16,512.8,3670.4,6475.1,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2565,1288,0,,threads
+2026-12-24T10:47:08,walrusdb,transfer,3,1000,2522,2,100,16,504.2,3813.8,6168.4,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2522,1266,0,,threads
+2026-12-24T10:47:08,walrusdb,transfer,median,1000,2565,2,100,16,512.8,3670.4,6475.1,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2565,1288,0,,threads
+2026-12-24T10:47:13,walrusdb-nogroup,transfer,1,1000,1396,2,100,16,278.8,3900.5,71995.6,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1396,1396,0,,threads
+2026-12-24T10:47:18,walrusdb-nogroup,transfer,2,1000,1381,2,100,16,276.0,3908.3,82410.4,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1381,1381,0,,threads
+2026-12-24T10:47:23,walrusdb-nogroup,transfer,3,1000,1407,2,100,16,281.4,4047.3,83668.8,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1407,1407,0,,threads
+2026-12-24T10:47:23,walrusdb-nogroup,transfer,median,1000,1396,2,100,16,278.8,3900.5,71995.6,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1396,1396,0,,threads
+2026-12-24T10:47:30,sqlite,readheavy,1,1000000,26876,4,100,16,5157.9,4.4,4043.5,5.211,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1286,1293,0,,threads
+2026-12-24T10:47:35,sqlite,readheavy,2,1000000,27769,4,100,16,5309.6,3.7,3714.3,5.230,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1375,1385,0,,threads
+2026-12-24T10:47:40,sqlite,readheavy,3,1000000,41715,4,100,16,8339.2,3.2,2311.2,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2107,2117,0,,threads
+2026-12-24T10:47:40,sqlite,readheavy,median,1000000,27769,4,100,16,5309.6,3.7,3714.3,5.230,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1375,1385,0,,threads
+2026-12-24T10:47:43,leveldb,readheavy,1,1000000,50000,4,100,16,21397.5,1.8,4135.7,2.337,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1150,0,,threads
+2026-12-24T10:47:47,leveldb,readheavy,2,1000000,50000,4,100,16,12324.7,2.2,7683.5,4.057,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1162,0,,threads
+2026-12-24T10:47:51,leveldb,readheavy,3,1000000,50000,4,100,16,11840.7,2.4,7593.0,4.223,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1153,0,,threads
+2026-12-24T10:47:51,leveldb,readheavy,median,1000000,50000,4,100,16,12324.7,2.2,7683.5,4.057,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1162,0,,threads
+2026-12-24T10:47:58,walrusdb,readheavy,1,1000000,50000,4,100,16,21238.8,2.6,4040.5,2.354,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,threads
+2026-12-24T10:48:00,walrusdb,readheavy,2,1000000,50000,4,100,16,20186.5,2.8,4050.2,2.477,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,641,0,,threads
+2026-12-24T10:48:03,walrusdb,readheavy,3,1000000,50000,4,100,16,20404.9,2.8,3850.2,2.450,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,threads
+2026-12-24T10:48:03,walrusdb,readheavy,median,1000000,50000,4,100,16,20404.9,2.8,3850.2,2.450,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,threads
+2026-12-24T10:48:12,walrusdb-nogroup,readheavy,1,1000000,34919,4,100,16,6975.8,2.6,14472.7,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1688,1688,0,,threads
+2026-12-24T10:48:17,walrusdb-nogroup,readheavy,2,1000000,33938,4,100,16,6780.3,2.6,14834.4,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1661,1664,0,,threads
+2026-12-24T10:48:22,walrusdb-nogroup,readheavy,3,1000000,32771,4,100,16,6546.4,2.7,14792.1,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1657,1657,0,,threads
+2026-12-24T10:48:22,walrusdb-nogroup,readheavy,median,1000000,33938,4,100,16,6780.3,2.6,14834.4,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1661,1664,0,,threads
+2026-12-24T10:48:29,sqlite,balanced,1,1000000,2689,4,100,16,521.2,74.9,5715.4,5.159,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1303,1310,0,,threads
+2026-12-24T10:48:34,sqlite,balanced,2,1000000,2669,4,100,16,509.4,3115.8,5754.5,5.240,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1342,1352,0,,threads
+2026-12-24T10:48:40,sqlite,balanced,3,1000000,4744,4,100,16,904.6,477.7,4591.4,5.244,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2406,2416,0,,threads
+2026-12-24T10:48:40,sqlite,balanced,median,1000000,2689,4,100,16,521.2,74.9,5715.4,5.159,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1303,1310,0,,threads
+2026-12-24T10:48:46,leveldb,balanced,1,1000000,6524,4,100,16,1303.3,47.9,9958.7,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3160,1348,0,,threads
+2026-12-24T10:48:51,leveldb,balanced,2,1000000,6197,4,100,16,1238.2,3114.0,10107.5,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3103,1306,0,,threads
+2026-12-24T10:48:56,leveldb,balanced,3,1000000,6258,4,100,16,1250.9,109.1,10362.6,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3125,1309,0,,threads
+2026-12-24T10:48:56,leveldb,balanced,median,1000000,6258,4,100,16,1250.9,109.1,10362.6,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,3125,1309,0,,threads
+2026-12-24T10:49:05,walrusdb,balanced,1,1000000,10150,4,100,16,2029.0,115.3,6161.5,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,4909,1232,0,,threads
+2026-12-24T10:49:10,walrusdb,balanced,2,1000000,10050,4,100,16,2008.5,3169.0,5686.6,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,5036,1259,0,,threads
+2026-12-24T10:49:15,walrusdb,balanced,3,1000000,9911,4,100,16,1981.3,3196.9,5617.5,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,4990,1251,0,,threads
+2026-12-24T10:49:15,walrusdb,balanced,median,1000000,10050,4,100,16,2008.5,3169.0,5686.6,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,5036,1259,0,,threads
+2026-12-24T10:49:24,walrusdb-nogroup,balanced,1,1000000,3404,4,100,16,680.3,49.3,94937.9,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1655,1655,0,,threads
+2026-12-24T10:49:29,walrusdb-nogroup,balanced,2,1000000,3359,4,100,16,671.3,3114.0,93518.6,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1684,1687,0,,threads
+2026-12-24T10:49:34,walrusdb-nogroup,balanced,3,1000000,3252,4,100,16,649.9,304.5,97346.6,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1622,1622,0,,threads
+2026-12-24T10:49:34,walrusdb-nogroup,balanced,median,1000000,3359,4,100,16,671.3,3114.0,93518.6,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1684,1687,0,,threads
+2026-12-24T10:49:40,sqlite,transfer,1,1000,1337,4,100,16,258.5,3547.4,6475.4,5.171,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1337,1347,0,,threads
+2026-12-24T10:49:45,sqlite,transfer,2,1000,1304,4,100,16,248.7,3719.5,5904.7,5.244,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1304,1317,0,,threads
+2026-12-24T10:49:50,sqlite,transfer,3,1000,1319,4,100,16,255.7,3652.0,6455.4,5.158,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1319,1329,0,,threads
+2026-12-24T10:49:50,sqlite,transfer,median,1000,1319,4,100,16,255.7,3652.0,6455.4,5.158,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1319,1329,0,,threads
+2026-12-24T10:49:55,leveldb,transfer,1,1000,3064,4,100,16,612.4,6852.8,12528.4,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,3064,1332,0,,threads
+2026-12-24T10:50:00,leveldb,transfer,2,1000,3049,4,100,16,608.9,6788.5,11392.9,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,3049,1353,0,,threads
+2026-12-24T10:50:05,leveldb,transfer,3,1000,2969,4,100,16,593.2,6891.1,12837.2,5.005,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2969,1302,0,,threads
+2026-12-24T10:50:05,leveldb,transfer,median,1000,3049,4,100,16,608.9,6788.5,11392.9,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,3049,1353,0,,threads
+2026-12-24T10:50:10,walrusdb,transfer,1,1000,4978,4,100,16,995.2,3820.8,7203.9,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,4978,1259,0,,threads
+2026-12-24T10:50:15,walrusdb,transfer,2,1000,5072,4,100,16,1013.7,3740.7,7156.9,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,5072,1282,0,,threads
+2026-12-24T10:50:20,walrusdb,transfer,3,1000,5038,4,100,16,1007.3,3770.0,7980.6,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,5038,1280,0,,threads
+2026-12-24T10:50:20,walrusdb,transfer,median,1000,5038,4,100,16,1007.3,3770.0,7980.6,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,5038,1280,0,,threads
+2026-12-24T10:50:25,walrusdb-nogroup,transfer,1,1000,1590,4,100,16,317.4,3762.1,171202.1,5.010,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1590,1590,0,,threads
+2026-12-24T10:50:30,walrusdb-nogroup,transfer,2,1000,1530,4,100,16,305.8,3983.3,191046.8,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1530,1530,0,,threads
+2026-12-24T10:50:35,walrusdb-nogroup,transfer,3,1000,1506,4,100,16,301.1,4015.1,179029.7,5.001,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1506,1506,0,,threads
+2026-12-24T10:50:35,walrusdb-nogroup,transfer,median,1000,1530,4,100,16,305.8,3983.3,191046.8,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1530,1530,0,,threads
+2026-12-24T10:50:42,sqlite,readheavy,1,1000000,27160,8,100,16,5219.7,4.9,3982.2,5.203,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1304,1337,0,,threads
+2026-12-24T10:50:47,sqlite,readheavy,2,1000000,27891,8,100,16,5496.4,3.9,4195.5,5.074,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1374,1704,0,,threads
+2026-12-24T10:50:52,sqlite,readheavy,3,1000000,47700,8,100,16,9534.3,3.5,3533.9,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2338,2358,0,,threads
+2026-12-24T10:50:52,sqlite,readheavy,median,1000000,27891,8,100,16,5496.4,3.9,4195.5,5.074,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1374,1704,0,,threads
+2026-12-24T10:50:55,leveldb,readheavy,1,1000000,50000,8,100,16,22875.2,2.2,7683.8,2.186,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2428,574,0,,threads
+2026-12-24T10:50:58,leveldb,readheavy,2,1000000,50000,8,100,16,22287.8,2.3,7805.7,2.243,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2416,599,0,,threads
+2026-12-24T10:51:00,leveldb,readheavy,3,1000000,50000,8,100,16,22381.0,2.3,7896.3,2.234,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2449,580,0,,threads
+2026-12-24T10:51:00,leveldb,readheavy,median,1000000,50000,8,100,16,22381.0,2.3,7896.3,2.234,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2449,580,0,,threads
+2026-12-24T10:51:05,walrusdb,readheavy,1,1000000,50000,8,100,16,38647.8,3.6,4121.8,1.294,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2428,328,0,,threads
+2026-12-24T10:51:07,walrusdb,readheavy,2,1000000,50000,8,100,16,38035.5,3.7,4133.9,1.315,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2416,331,0,,threads
+2026-12-24T10:51:08,walrusdb,readheavy,3,1000000,50000,8,100,16,35516.6,3.5,4248.3,1.408,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2449,339,0,,threads
+2026-12-24T10:51:08,walrusdb,readheavy,median,1000000,50000,8,100,16,38035.5,3.7,4133.9,1.315,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2416,331,0,,threads
+2026-12-24T10:51:18,walrusdb-nogroup,readheavy,1,1000000,35243,8,100,16,7045.3,2.7,26950.2,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1734,1734,0,,threads
+2026-12-24T10:51:23,walrusdb-nogroup,readheavy,2,1000000,35241,8,100,16,7038.8,2.5,29435.6,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1733,1736,0,,threads
+2026-12-24T10:51:28,walrusdb-nogroup,readheavy,3,1000000,36169,8,100,16,7227.0,2.7,28385.1,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1753,1753,0,,threads
+2026-12-24T10:51:28,walrusdb-nogroup,readheavy,median,1000000,35243,8,100,16,7045.3,2.7,26950.2,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1734,1734,0,,threads
+2026-12-24T10:51:35,sqlite,balanced,1,1000000,2638,8,100,16,490.8,81.7,6090.2,5.375,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1298,1309,0,,threads
+2026-12-24T10:51:40,sqlite,balanced,2,1000000,2689,8,100,16,499.8,3144.4,6232.4,5.380,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1389,1413,0,,threads
+2026-12-24T10:51:45,sqlite,balanced,3,1000000,4042,8,100,16,773.6,1775.4,24017.8,5.225,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2031,2375,0,,threads
+2026-12-24T10:51:45,sqlite,balanced,median,1000000,2689,8,100,16,499.8,3144.4,6232.4,5.380,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1389,1413,0,,threads
+2026-12-24T10:51:51,leveldb,balanced,1,1000000,35572,8,100,16,7109.2,38.8,7891.0,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,17476,3875,0,,threads
+2026-12-24T10:51:56,leveldb,balanced,2,1000000,12155,8,100,16,2428.4,3170.5,12519.3,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,6121,1377,0,,threads
+2026-12-24T10:52:01,leveldb,balanced,3,1000000,11859,8,100,16,2368.6,111.8,10350.2,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,5915,1270,0,,threads
+2026-12-24T10:52:01,leveldb,balanced,median,1000000,12155,8,100,16,2428.4,3170.5,12519.3,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,6121,1377,0,,threads
+2026-12-24T10:52:10,walrusdb,balanced,1,1000000,19684,8,100,16,3934.6,168.3,6200.3,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,9591,1210,0,,threads
+2026-12-24T10:52:15,walrusdb,balanced,2,1000000,18258,8,100,16,3649.5,3219.0,6505.8,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,9184,1173,0,,threads
+2026-12-24T10:52:20,walrusdb,balanced,3,1000000,19212,8,100,16,3840.4,3279.7,6045.3,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,9636,1214,0,,threads
+2026-12-24T10:52:20,walrusdb,balanced,median,1000000,19212,8,100,16,3840.4,3279.7,6045.3,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,9636,1214,0,,threads
+2026-12-24T10:52:30,walrusdb-nogroup,balanced,1,1000000,3379,8,100,16,675.4,44.3,225994.9,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1638,1638,0,,threads
+2026-12-24T10:52:35,walrusdb-nogroup,balanced,2,1000000,3063,8,100,16,612.3,3155.2,248557.8,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1593,1596,0,,threads
+2026-12-24T10:52:40,walrusdb-nogroup,balanced,3,1000000,3199,8,100,16,639.6,3127.5,288744.7,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1617,1617,0,,threads
+2026-12-24T10:52:40,walrusdb-nogroup,balanced,median,1000000,3199,8,100,16,639.6,3127.5,288744.7,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1617,1617,0,,threads
+2026-12-24T10:52:45,sqlite,transfer,1,1000,1349,8,100,16,241.9,3612.5,6485.3,5.576,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1349,1363,0,,threads
+2026-12-24T10:52:51,sqlite,transfer,2,1000,1345,8,100,16,245.8,3610.5,6909.8,5.472,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1345,1362,0,,threads
+2026-12-24T10:52:56,sqlite,transfer,3,1000,1286,8,100,16,239.5,3760.7,16613.4,5.369,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1286,1316,0,,threads
+2026-12-24T10:52:56,sqlite,transfer,median,1000,1349,8,100,16,241.9,3612.5,6485.3,5.576,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1349,1363,0,,threads
+2026-12-24T10:53:01,leveldb,transfer,1,1000,5964,8,100,16,1190.4,6937.5,14193.3,5.010,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,5964,1327,0,,threads
+2026-12-24T10:53:06,leveldb,transfer,2,1000,5756,8,100,16,1149.9,7214.4,14983.1,5.006,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,5756,1269,0,,threads
+2026-12-24T10:53:11,leveldb,transfer,3,1000,6002,8,100,16,1199.4,6837.0,14200.0,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,6002,1364,0,,threads
+2026-12-24T10:53:11,leveldb,transfer,median,1000,5964,8,100,16,1190.4,6937.5,14193.3,5.010,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,5964,1327,0,,threads
+2026-12-24T10:53:16,walrusdb,transfer,1,1000,9154,8,100,16,1830.0,4055.3,9363.5,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,9154,1201,0,,threads
+2026-12-24T10:53:21,walrusdb,transfer,2,1000,9323,8,100,16,1863.2,3963.7,9612.2,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,9323,1231,0,,threads
+2026-12-24T10:53:26,walrusdb,transfer,3,1000,9287,8,100,16,1856.1,3919.6,10725.9,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,9287,1232,0,,threads
+2026-12-24T10:53:26,walrusdb,transfer,median,1000,9287,8,100,16,1856.1,3919.6,10725.9,5.003,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,9287,1232,0,,threads
+2026-12-24T10:53:31,walrusdb-nogroup,transfer,1,1000,1616,8,100,16,322.8,4476.5,246844.5,5.006,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1616,1616,0,,threads
+2026-12-24T10:53:36,walrusdb-nogroup,transfer,2,1000,1651,8,100,16,329.9,4260.3,250100.6,5.005,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1651,1651,0,,threads
+2026-12-24T10:53:41,walrusdb-nogroup,transfer,3,1000,1653,8,100,16,330.2,4078.9,256179.6,5.006,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1653,1653,0,,threads
+2026-12-24T10:53:41,walrusdb-nogroup,transfer,median,1000,1651,8,100,16,329.9,4260.3,250100.6,5.005,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1651,1651,0,,threads
+2026-12-24T10:53:48,sqlite,readheavy,1,1000000,25918,16,100,16,4859.2,5.3,4089.8,5.334,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1279,1300,0,,threads
+2026-12-24T10:53:54,sqlite,readheavy,2,1000000,27689,16,100,16,5252.7,5.0,3732.0,5.271,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1367,1397,0,,threads
+2026-12-24T10:53:59,sqlite,readheavy,3,1000000,35648,16,100,16,6989.8,4.0,3421.0,5.100,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1737,1807,0,,threads
+2026-12-24T10:53:59,sqlite,readheavy,median,1000000,27689,16,100,16,5252.7,5.0,3732.0,5.271,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1367,1397,0,,threads
+2026-12-24T10:54:00,leveldb,readheavy,1,1000000,50000,16,100,16,56045.1,2.2,7268.0,0.892,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2459,310,0,,threads
+2026-12-24T10:54:01,leveldb,readheavy,2,1000000,50000,16,100,16,42500.0,2.4,7779.0,1.176,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2433,312,0,,threads
+2026-12-24T10:54:03,leveldb,readheavy,3,1000000,50000,16,100,16,42066.0,2.5,8128.5,1.189,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2461,301,0,,threads
+2026-12-24T10:54:03,leveldb,readheavy,median,1000000,50000,16,100,16,42500.0,2.4,7779.0,1.176,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2433,312,0,,threads
+2026-12-24T10:54:08,walrusdb,readheavy,1,1000000,50000,16,100,16,66144.0,5.2,4579.3,0.756,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2459,174,0,,threads
+2026-12-24T10:54:08,walrusdb,readheavy,2,1000000,50000,16,100,16,62290.2,4.7,4586.6,0.803,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2433,175,0,,threads
+2026-12-24T10:54:09,walrusdb,readheavy,3,1000000,50000,16,100,16,67502.0,5.2,4494.8,0.741,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2461,171,0,,threads
+2026-12-24T10:54:09,walrusdb,readheavy,median,1000000,50000,16,100,16,66144.0,5.2,4579.3,0.756,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2459,174,0,,threads
+2026-12-24T10:54:19,walrusdb-nogroup,readheavy,1,1000000,36245,16,100,16,7246.7,2.7,57171.8,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1782,1782,0,,threads
+2026-12-24T10:54:24,walrusdb-nogroup,readheavy,2,1000000,36899,16,100,16,7370.2,2.7,56954.2,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1779,1782,0,,threads
+2026-12-24T10:54:29,walrusdb-nogroup,readheavy,3,1000000,36107,16,100,16,7214.4,2.7,55995.7,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1794,1794,0,,threads
+2026-12-24T10:54:29,walrusdb-nogroup,readheavy,median,1000000,36245,16,100,16,7246.7,2.7,57171.8,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1782,1782,0,,threads
+2026-12-24T10:54:37,sqlite,balanced,1,1000000,2692,16,100,16,435.8,116.7,6743.7,6.178,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1342,1361,0,,threads
+2026-12-24T10:54:42,sqlite,balanced,2,1000000,2798,16,100,16,494.2,91.5,7399.9,5.662,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1384,1414,0,,threads
+2026-12-24T10:54:48,sqlite,balanced,3,1000000,4293,16,100,16,718.5,83.5,4412.5,5.975,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2137,2159,0,,threads
+2026-12-24T10:54:48,sqlite,balanced,median,1000000,2798,16,100,16,494.2,91.5,7399.9,5.662,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1384,1414,0,,threads
+2026-12-24T10:54:54,leveldb,balanced,1,1000000,35727,16,100,16,7137.7,50.4,8554.5,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,17486,1867,0,,threads
+2026-12-24T10:54:59,leveldb,balanced,2,1000000,24018,16,100,16,4799.2,390.1,11681.8,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,12006,1363,0,,threads
+2026-12-24T10:55:04,leveldb,balanced,3,1000000,24065,16,100,16,4806.1,3188.5,10109.0,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,12063,1300,0,,threads
+2026-12-24T10:55:04,leveldb,balanced,median,1000000,24065,16,100,16,4806.1,3188.5,10109.0,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,12063,1300,0,,threads
+2026-12-24T10:55:13,walrusdb,balanced,1,1000000,34642,16,100,16,6925.4,194.9,8957.6,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,16954,1137,0,,threads
+2026-12-24T10:55:18,walrusdb,balanced,2,1000000,33812,16,100,16,6759.5,3434.7,8877.2,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,16940,1113,0,,threads
+2026-12-24T10:55:23,walrusdb,balanced,3,1000000,34044,16,100,16,6807.4,3453.9,8916.0,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,17078,1128,0,,threads
+2026-12-24T10:55:23,walrusdb,balanced,median,1000000,34044,16,100,16,6807.4,3453.9,8916.0,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,17078,1128,0,,threads
+2026-12-24T10:55:33,walrusdb-nogroup,balanced,1,1000000,3468,16,100,16,692.9,43.2,499323.6,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1666,1666,0,,threads
+2026-12-24T10:55:38,walrusdb-nogroup,balanced,2,1000000,3086,16,100,16,616.9,3163.1,477379.6,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1576,1579,0,,threads
+2026-12-24T10:55:43,walrusdb-nogroup,balanced,3,1000000,3235,16,100,16,645.8,70.1,427596.1,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1599,1599,0,,threads
+2026-12-24T10:55:43,walrusdb-nogroup,balanced,median,1000000,3235,16,100,16,645.8,70.1,427596.1,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1599,1599,0,,threads
+2026-12-24T10:55:49,sqlite,transfer,1,1000,1314,16,100,16,216.1,3672.8,5037122.6,6.081,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1314,1336,0,,threads
+2026-12-24T10:55:55,sqlite,transfer,2,1000,1356,16,100,16,216.0,3526.9,4736867.8,6.277,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1356,1381,0,,threads
+2026-12-24T10:56:01,sqlite,transfer,3,1000,2889,16,100,16,467.5,730.4,5458.3,6.179,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2889,2922,0,,threads
+2026-12-24T10:56:01,sqlite,transfer,median,1000,1314,16,100,16,216.1,3672.8,5037122.6,6.081,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1314,1336,0,,threads
+2026-12-24T10:56:06,leveldb,transfer,1,1000,10991,16,100,16,2194.7,7277.7,16250.1,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,10991,1285,0,,threads
+2026-12-24T10:56:11,leveldb,transfer,2,1000,11011,16,100,16,2198.5,7071.4,17313.1,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,11011,1306,0,,threads
+2026-12-24T10:56:16,leveldb,transfer,3,1000,11102,16,100,16,2215.7,7222.2,16661.1,5.011,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,11102,1273,0,,threads
+2026-12-24T10:56:16,leveldb,transfer,median,1000,11011,16,100,16,2198.5,7071.4,17313.1,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,11011,1306,0,,threads
+2026-12-24T10:56:21,walrusdb,transfer,1,1000,15174,16,100,16,3032.1,4353.8,13811.1,5.004,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,15174,1162,0,,threads
+2026-12-24T10:56:27,walrusdb,transfer,2,1000,14771,16,100,16,2953.1,4532.0,14299.9,5.002,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,14771,1102,0,,threads
+2026-12-24T10:56:32,walrusdb,transfer,3,1000,15108,16,100,16,3017.2,4425.3,13881.1,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,15108,1136,0,,threads
+2026-12-24T10:56:32,walrusdb,transfer,median,1000,15108,16,100,16,3017.2,4425.3,13881.1,5.007,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,15108,1136,0,,threads
+2026-12-24T10:56:37,walrusdb-nogroup,transfer,1,1000,1891,16,100,16,377.8,19770.3,275878.8,5.006,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1891,1891,0,,threads
+2026-12-24T10:56:42,walrusdb-nogroup,transfer,2,1000,1810,16,100,16,361.3,11013.8,345058.2,5.009,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1810,1810,0,,threads
+2026-12-24T10:56:47,walrusdb-nogroup,transfer,3,1000,1810,16,100,16,361.4,4910.0,363162.5,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1810,1810,0,,threads
+2026-12-24T10:56:47,walrusdb-nogroup,transfer,median,1000,1810,16,100,16,361.4,4910.0,363162.5,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1810,1810,0,,threads
+2026-12-24T10:56:54,sqlite,readheavy,1,1000000,27633,32,100,16,5074.5,5.1,4202.4,5.445,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1323,1384,0,,threads
+2026-12-24T10:56:59,sqlite,readheavy,2,1000000,26852,32,100,16,4721.9,4.8,4344.4,5.687,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1274,1318,0,,threads
+2026-12-24T10:57:05,sqlite,readheavy,3,1000000,28052,32,100,16,5047.8,4.6,3932.1,5.557,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1350,1389,0,,threads
+2026-12-24T10:57:05,sqlite,readheavy,median,1000000,28052,32,100,16,5047.8,4.6,3932.1,5.557,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1350,1389,0,,threads
+2026-12-24T10:57:07,leveldb,readheavy,1,1000000,50000,32,100,16,76369.0,3.0,7626.5,0.655,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2421,191,0,,threads
+2026-12-24T10:57:07,leveldb,readheavy,2,1000000,50000,32,100,16,393758.7,4.0,1271.2,0.127,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2408,177,0,,threads
+2026-12-24T10:57:07,leveldb,readheavy,3,1000000,50000,32,100,16,410231.6,3.3,1301.4,0.122,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2451,186,0,,threads
+2026-12-24T10:57:07,leveldb,readheavy,median,1000000,50000,32,100,16,393758.7,4.0,1271.2,0.127,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2408,177,0,,threads
+2026-12-24T10:57:09,walrusdb,readheavy,1,1000000,50000,32,100,16,355110.0,8.3,1501.5,0.141,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2421,136,0,,threads
+2026-12-24T10:57:09,walrusdb,readheavy,2,1000000,50000,32,100,16,335299.5,8.5,1564.7,0.149,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2408,115,0,,threads
+2026-12-24T10:57:09,walrusdb,readheavy,3,1000000,50000,32,100,16,352502.6,7.8,1569.1,0.142,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2451,124,0,,threads
+2026-12-24T10:57:09,walrusdb,readheavy,median,1000000,50000,32,100,16,352502.6,7.8,1569.1,0.142,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2451,124,0,,threads
+2026-12-24T10:57:16,walrusdb-nogroup,readheavy,1,1000000,46155,32,100,16,9215.4,2.7,95917.3,5.008,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2255,2258,0,,threads
+2026-12-24T10:57:21,walrusdb-nogroup,readheavy,2,1000000,36926,32,100,16,7376.1,2.4,115846.9,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1751,1751,0,,threads
+2026-12-24T10:57:26,walrusdb-nogroup,readheavy,3,1000000,34285,32,100,16,6847.4,2.7,126368.7,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1658,1658,0,,threads
+2026-12-24T10:57:26,walrusdb-nogroup,readheavy,median,1000000,36926,32,100,16,7376.1,2.4,115846.9,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1751,1751,0,,threads
+2026-12-24T10:57:35,sqlite,balanced,1,1000000,2855,32,100,16,403.3,77.0,3135316.4,7.079,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1399,1434,0,,threads
+2026-12-24T10:57:42,sqlite,balanced,2,1000000,2830,32,100,16,394.3,80.6,4838815.1,7.178,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1390,1430,0,,threads
+2026-12-24T10:57:49,sqlite,balanced,3,1000000,2804,32,100,16,406.2,3126.2,3334687.7,6.902,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1411,1449,0,,threads
+2026-12-24T10:57:49,sqlite,balanced,median,1000000,2855,32,100,16,403.3,77.0,3135316.4,7.079,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1399,1434,0,,threads
+2026-12-24T10:57:55,leveldb,balanced,1,1000000,44129,32,100,16,8814.9,138.7,13230.6,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,21907,1380,0,,threads
+2026-12-24T10:58:00,leveldb,balanced,2,1000000,50000,32,100,16,11789.4,320.6,8862.0,4.241,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,24982,1571,0,,threads
+2026-12-24T10:58:03,leveldb,balanced,3,1000000,50000,32,100,16,14202.7,1878.2,7379.2,3.520,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,25083,1627,0,,threads
+2026-12-24T10:58:03,leveldb,balanced,median,1000000,50000,32,100,16,11789.4,320.6,8862.0,4.241,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,24982,1571,0,,threads
+2026-12-24T10:58:11,walrusdb,balanced,1,1000000,50000,32,100,16,12303.9,208.5,9223.2,4.064,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,24776,885,0,,threads
+2026-12-24T10:58:15,walrusdb,balanced,2,1000000,50000,32,100,16,12527.8,438.0,9177.3,3.991,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,24982,877,0,,threads
+2026-12-24T10:58:19,walrusdb,balanced,3,1000000,50000,32,100,16,11936.9,3565.0,9459.7,4.189,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,25083,887,0,,threads
+2026-12-24T10:58:19,walrusdb,balanced,median,1000000,50000,32,100,16,12303.9,208.5,9223.2,4.064,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,24776,885,0,,threads
+2026-12-24T10:58:28,walrusdb-nogroup,balanced,1,1000000,3375,32,100,16,674.5,72.4,754164.3,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1665,1665,0,,threads
+2026-12-24T10:58:33,walrusdb-nogroup,balanced,2,1000000,3369,32,100,16,672.5,66.9,669012.0,5.010,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1659,1662,0,,threads
+2026-12-24T10:58:38,walrusdb-nogroup,balanced,3,1000000,3226,32,100,16,644.2,3130.9,674452.8,5.008,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1653,1653,0,,threads
+2026-12-24T10:58:38,walrusdb-nogroup,balanced,median,1000000,3369,32,100,16,672.5,66.9,669012.0,5.010,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1659,1662,0,,threads
+2026-12-24T10:58:46,sqlite,transfer,1,1000,1364,32,100,16,175.4,3533.7,6371794.3,7.777,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1364,1404,0,,threads
+2026-12-24T10:58:53,sqlite,transfer,2,1000,2726,32,100,16,396.5,778.1,4138319.3,6.875,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2726,2773,0,,threads
+2026-12-24T10:59:00,sqlite,transfer,3,1000,1542,32,100,16,211.8,3558.9,5857064.1,7.279,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1542,1583,0,,threads
+2026-12-24T10:59:00,sqlite,transfer,median,1000,1542,32,100,16,211.8,3558.9,5857064.1,7.279,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,1542,1583,0,,threads
+2026-12-24T10:59:05,leveldb,transfer,1,1000,20187,32,100,16,4027.8,7225.9,20885.0,5.012,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,20187,1364,0,,threads
+2026-12-24T10:59:10,leveldb,transfer,2,1000,31950,32,100,16,6371.3,4219.7,14109.0,5.015,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,31950,2181,0,,threads
+2026-12-24T10:59:15,leveldb,transfer,3,1000,19568,32,100,16,3903.0,7361.6,22354.2,5.014,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,19568,1318,0,,threads
+2026-12-24T10:59:15,leveldb,transfer,median,1000,20187,32,100,16,4027.8,7225.9,20885.0,5.012,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,20187,1364,0,,threads
+2026-12-24T10:59:20,walrusdb,transfer,1,1000,19799,32,100,16,3953.5,4868.4,26493.6,5.008,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,19799,1172,0,,threads
+2026-12-24T10:59:25,walrusdb,transfer,2,1000,18671,32,100,16,3715.0,5151.5,30427.1,5.026,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,18671,1107,0,,threads
+2026-12-24T10:59:30,walrusdb,transfer,3,1000,19426,32,100,16,3875.4,5039.0,29342.2,5.013,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,19426,1150,0,,threads
+2026-12-24T10:59:30,walrusdb,transfer,median,1000,19426,32,100,16,3875.4,5039.0,29342.2,5.013,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,19426,1150,0,,threads
+2026-12-24T10:59:35,walrusdb-nogroup,transfer,1,1000,2238,32,100,16,446.4,43521.2,351364.3,5.014,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2238,2238,0,,threads
+2026-12-24T10:59:40,walrusdb-nogroup,transfer,2,1000,2386,32,100,16,475.7,44221.0,318481.3,5.016,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2386,2386,0,,threads
+2026-12-24T10:59:46,walrusdb-nogroup,transfer,3,1000,2343,32,100,16,465.9,39322.4,333420.8,5.029,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2343,2343,0,,threads
+2026-12-24T10:59:46,walrusdb-nogroup,transfer,median,1000,2343,32,100,16,465.9,39322.4,333420.8,5.029,0,per-op latency,total-conserved,7.3.9-1-cachyos,x86_64,yes,2343,2343,0,,threads
+2026-12-24T10:59:52,sqlite,balanced,1,1000000,2145,1,100,16,428.8,69.3,6352.8,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1021,1025,1000,,slowdisk
+2026-12-24T10:59:57,sqlite,balanced,2,1000000,1983,1,100,16,396.2,4233.2,6348.4,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1011,1015,1000,,slowdisk
+2026-12-24T11:00:02,sqlite,balanced,3,1000000,1990,1,100,16,397.9,4206.8,6593.3,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,999,1003,1000,,slowdisk
+2026-12-24T11:00:02,sqlite,balanced,median,1000000,1990,1,100,16,397.9,4206.8,6593.3,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,999,1003,1000,,slowdisk
+2026-12-24T11:00:09,leveldb,balanced,1,1000000,2145,1,100,16,428.9,45.6,6548.4,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1021,1026,1000,,slowdisk
+2026-12-24T11:00:14,leveldb,balanced,2,1000000,1938,1,100,16,387.5,4235.5,6737.5,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,989,989,1000,,slowdisk
+2026-12-24T11:00:19,leveldb,balanced,3,1000000,2034,1,100,16,406.6,4171.2,6543.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1025,1025,1000,,slowdisk
+2026-12-24T11:00:19,leveldb,balanced,median,1000000,2034,1,100,16,406.6,4171.2,6543.9,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1025,1025,1000,,slowdisk
+2026-12-24T11:00:29,walrusdb,balanced,1,1000000,2066,1,100,16,412.8,28.1,7000.2,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,986,986,1000,,slowdisk
+2026-12-24T11:00:34,walrusdb,balanced,2,1000000,1944,1,100,16,388.7,4237.6,6931.4,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,992,995,1000,,slowdisk
+2026-12-24T11:00:39,walrusdb,balanced,3,1000000,1976,1,100,16,394.9,4220.0,6786.1,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,992,992,1000,,slowdisk
+2026-12-24T11:00:39,walrusdb,balanced,median,1000000,1976,1,100,16,394.9,4220.0,6786.1,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,992,992,1000,,slowdisk
+2026-12-24T11:00:49,walrusdb-nogroup,balanced,1,1000000,2134,1,100,16,426.6,26.1,6600.7,5.002,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1015,1015,1000,,slowdisk
+2026-12-24T11:00:54,walrusdb-nogroup,balanced,2,1000000,1951,1,100,16,390.1,4243.8,6739.7,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,995,998,1000,,slowdisk
+2026-12-24T11:00:59,walrusdb-nogroup,balanced,3,1000000,1996,1,100,16,398.9,4148.9,6600.9,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1002,1002,1000,,slowdisk
+2026-12-24T11:00:59,walrusdb-nogroup,balanced,median,1000000,1996,1,100,16,398.9,4148.9,6600.9,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1002,1002,1000,,slowdisk
+2026-12-24T11:01:06,sqlite,balanced,1,1000000,2087,2,100,16,414.1,69.3,6740.3,5.040,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,996,1001,1000,,slowdisk
+2026-12-24T11:01:11,sqlite,balanced,2,1000000,1488,2,100,16,297.2,4345.3,26842.7,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,784,1162,1000,,slowdisk
+2026-12-24T11:01:16,sqlite,balanced,3,1000000,1115,2,100,16,222.5,68.0,28005.1,5.012,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,551,1389,1000,,slowdisk
+2026-12-24T11:01:16,sqlite,balanced,median,1000000,1488,2,100,16,297.2,4345.3,26842.7,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,784,1162,1000,,slowdisk
+2026-12-24T11:01:22,leveldb,balanced,1,1000000,2550,2,100,16,509.1,57.5,12505.0,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1259,977,1000,,slowdisk
+2026-12-24T11:01:27,leveldb,balanced,2,1000000,2590,2,100,16,517.2,4291.3,11740.5,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1310,987,1000,,slowdisk
+2026-12-24T11:01:32,leveldb,balanced,3,1000000,2571,2,100,16,513.2,4218.5,12191.0,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1291,999,1000,,slowdisk
+2026-12-24T11:01:32,leveldb,balanced,median,1000000,2571,2,100,16,513.2,4218.5,12191.0,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1291,999,1000,,slowdisk
+2026-12-24T11:01:43,walrusdb,balanced,1,1000000,4137,2,100,16,827.3,46.6,6331.7,5.000,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2004,1006,1000,,slowdisk
+2026-12-24T11:01:48,walrusdb,balanced,2,1000000,3704,2,100,16,740.4,4309.6,6897.6,5.003,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1870,935,1000,,slowdisk
+2026-12-24T11:01:53,walrusdb,balanced,3,1000000,3939,2,100,16,787.7,4219.0,6324.4,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2006,1003,1000,,slowdisk
+2026-12-24T11:01:53,walrusdb,balanced,median,1000000,3939,2,100,16,787.7,4219.0,6324.4,5.001,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2006,1003,1000,,slowdisk
+2026-12-24T11:02:03,walrusdb-nogroup,balanced,1,1000000,2046,2,100,16,408.8,92.2,67334.2,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1020,1020,1000,,slowdisk
+2026-12-24T11:02:08,walrusdb-nogroup,balanced,2,1000000,2083,2,100,16,416.3,4186.7,49805.2,5.004,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1044,1047,1000,,slowdisk
+2026-12-24T11:02:13,walrusdb-nogroup,balanced,3,1000000,2040,2,100,16,407.6,4127.8,78084.8,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1020,1020,1000,,slowdisk
+2026-12-24T11:02:13,walrusdb-nogroup,balanced,median,1000000,2046,2,100,16,408.8,92.2,67334.2,5.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1020,1020,1000,,slowdisk
+2026-12-24T11:02:20,sqlite,balanced,1,1000000,2098,4,100,16,413.7,88.8,7125.8,5.071,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1024,1031,1000,,slowdisk
+2026-12-24T11:02:25,sqlite,balanced,2,1000000,2032,4,100,16,400.5,118.0,6855.5,5.074,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1011,1018,1000,,slowdisk
+2026-12-24T11:02:30,sqlite,balanced,3,1000000,1522,4,100,16,295.9,56.3,101819.8,5.144,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,737,1208,1000,,slowdisk
+2026-12-24T11:02:30,sqlite,balanced,median,1000000,2032,4,100,16,400.5,118.0,6855.5,5.074,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1011,1018,1000,,slowdisk
+2026-12-24T11:02:36,leveldb,balanced,1,1000000,4962,4,100,16,990.7,50.2,11402.7,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2411,1035,1000,,slowdisk
+2026-12-24T11:02:40,leveldb,balanced,2,1000000,5000,4,100,16,1275.9,75.8,10396.0,3.919,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2497,1041,1000,,slowdisk
+2026-12-24T11:02:44,leveldb,balanced,3,1000000,5000,4,100,16,1363.9,52.9,8396.6,3.666,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2489,1072,1000,,slowdisk
+2026-12-24T11:02:44,leveldb,balanced,median,1000000,5000,4,100,16,1275.9,75.8,10396.0,3.919,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2497,1041,1000,,slowdisk
+2026-12-24T11:02:50,walrusdb,balanced,1,1000000,5000,4,100,16,2239.1,89.7,5006.3,2.233,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2425,629,1000,,slowdisk
+2026-12-24T11:02:54,walrusdb,balanced,2,1000000,5000,4,100,16,1508.5,517.6,6881.4,3.315,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2497,651,1000,,slowdisk
+2026-12-24T11:02:57,walrusdb,balanced,3,1000000,5000,4,100,16,1443.9,395.4,6693.4,3.463,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2489,660,1000,,slowdisk
+2026-12-24T11:02:57,walrusdb,balanced,median,1000000,5000,4,100,16,1508.5,517.6,6881.4,3.315,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2497,651,1000,,slowdisk
+2026-12-24T11:03:07,walrusdb-nogroup,balanced,1,1000000,2315,4,100,16,462.4,26.7,82710.6,5.007,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1084,1084,1000,,slowdisk
+2026-12-24T11:03:12,walrusdb-nogroup,balanced,2,1000000,2098,4,100,16,419.1,4250.9,208564.8,5.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1056,1059,1000,,slowdisk
+2026-12-24T11:03:17,walrusdb-nogroup,balanced,3,1000000,2119,4,100,16,423.0,147.8,125084.0,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1059,1059,1000,,slowdisk
+2026-12-24T11:03:17,walrusdb-nogroup,balanced,median,1000000,2119,4,100,16,423.0,147.8,125084.0,5.009,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1059,1059,1000,,slowdisk
+2026-12-24T11:03:25,sqlite,balanced,1,1000000,1958,8,100,16,366.3,77.1,7777.7,5.345,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,951,962,1000,,slowdisk
+2026-12-24T11:03:30,sqlite,balanced,2,1000000,2010,8,100,16,375.9,90.8,6903.4,5.348,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,991,1002,1000,,slowdisk
+2026-12-24T11:03:35,sqlite,balanced,3,1000000,1903,8,100,16,355.8,4252.0,6899.7,5.349,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,983,994,1000,,slowdisk
+2026-12-24T11:03:35,sqlite,balanced,median,1000000,1958,8,100,16,366.3,77.1,7777.7,5.345,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,951,962,1000,,slowdisk
+2026-12-24T11:03:39,leveldb,balanced,1,1000000,5000,8,100,16,1865.9,53.5,11921.0,2.680,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2441,557,1000,,slowdisk
+2026-12-24T11:03:42,leveldb,balanced,2,1000000,5000,8,100,16,1772.5,4356.2,11968.5,2.821,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2529,562,1000,,slowdisk
+2026-12-24T11:03:45,leveldb,balanced,3,1000000,5000,8,100,16,1756.2,58.7,12458.2,2.847,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2484,561,1000,,slowdisk
+2026-12-24T11:03:45,leveldb,balanced,median,1000000,5000,8,100,16,1772.5,4356.2,11968.5,2.821,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2529,562,1000,,slowdisk
+2026-12-24T11:03:52,walrusdb,balanced,1,1000000,5000,8,100,16,2697.2,221.4,11025.4,1.854,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2441,332,1000,,slowdisk
+2026-12-24T11:03:54,walrusdb,balanced,2,1000000,5000,8,100,16,2587.0,4528.5,10135.8,1.933,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2529,348,1000,,slowdisk
+2026-12-24T11:03:56,walrusdb,balanced,3,1000000,5000,8,100,16,2739.5,346.2,10179.6,1.825,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2484,337,1000,,slowdisk
+2026-12-24T11:03:56,walrusdb,balanced,median,1000000,5000,8,100,16,2697.2,221.4,11025.4,1.854,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2441,332,1000,,slowdisk
+2026-12-24T11:04:06,walrusdb-nogroup,balanced,1,1000000,2415,8,100,16,482.1,27.7,291166.4,5.010,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1145,1145,1000,,slowdisk
+2026-12-24T11:04:11,walrusdb-nogroup,balanced,2,1000000,2229,8,100,16,444.8,4268.3,295449.2,5.011,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1167,1170,1000,,slowdisk
+2026-12-24T11:04:16,walrusdb-nogroup,balanced,3,1000000,2248,8,100,16,448.3,81.8,378098.1,5.014,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1122,1122,1000,,slowdisk
+2026-12-24T11:04:16,walrusdb-nogroup,balanced,median,1000000,2248,8,100,16,448.3,81.8,378098.1,5.014,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1122,1122,1000,,slowdisk
+2026-12-24T11:04:24,sqlite,balanced,1,1000000,2050,16,100,16,360.8,73.1,109919.1,5.682,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,983,1013,1000,,slowdisk
+2026-12-24T11:04:29,sqlite,balanced,2,1000000,1958,16,100,16,338.8,4247.0,8807.3,5.780,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1005,1024,1000,,slowdisk
+2026-12-24T11:04:35,sqlite,balanced,3,1000000,1982,16,100,16,330.0,4208.4,7919.3,6.005,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1005,1024,1000,,slowdisk
+2026-12-24T11:04:35,sqlite,balanced,median,1000000,1958,16,100,16,338.8,4247.0,8807.3,5.780,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1005,1024,1000,,slowdisk
+2026-12-24T11:04:38,leveldb,balanced,1,1000000,5000,16,100,16,3499.3,59.1,11788.9,1.429,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2430,302,1000,,slowdisk
+2026-12-24T11:04:39,leveldb,balanced,2,1000000,5000,16,100,16,3199.5,4351.4,11322.0,1.563,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2523,320,1000,,slowdisk
+2026-12-24T11:04:41,leveldb,balanced,3,1000000,5000,16,100,16,3346.8,4504.2,11891.8,1.494,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,296,1000,,slowdisk
+2026-12-24T11:04:41,leveldb,balanced,median,1000000,5000,16,100,16,3346.8,4504.2,11891.8,1.494,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,296,1000,,slowdisk
+2026-12-24T11:04:46,walrusdb,balanced,1,1000000,5000,16,100,16,6842.5,152.0,7876.6,0.731,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2430,179,1000,,slowdisk
+2026-12-24T11:04:47,walrusdb,balanced,2,1000000,5000,16,100,16,6340.8,3526.9,8492.6,0.789,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2523,185,1000,,slowdisk
+2026-12-24T11:04:47,walrusdb,balanced,3,1000000,5000,16,100,16,6654.9,3461.2,7918.5,0.751,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,180,1000,,slowdisk
+2026-12-24T11:04:47,walrusdb,balanced,median,1000000,5000,16,100,16,6654.9,3461.2,7918.5,0.751,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,180,1000,,slowdisk
+2026-12-24T11:04:58,walrusdb-nogroup,balanced,1,1000000,2331,16,100,16,464.6,29.0,463009.6,5.017,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1129,1129,1000,,slowdisk
+2026-12-24T11:05:03,walrusdb-nogroup,balanced,2,1000000,2215,16,100,16,440.4,4231.9,735990.9,5.029,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1135,1138,1000,,slowdisk
+2026-12-24T11:05:08,walrusdb-nogroup,balanced,3,1000000,2201,16,100,16,438.1,4235.7,795380.8,5.023,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1124,1124,1000,,slowdisk
+2026-12-24T11:05:08,walrusdb-nogroup,balanced,median,1000000,2215,16,100,16,440.4,4231.9,735990.9,5.029,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1135,1138,1000,,slowdisk
+2026-12-24T11:05:17,sqlite,balanced,1,1000000,1958,32,100,16,279.5,99.0,4238512.1,7.006,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,970,1005,1000,,slowdisk
+2026-12-24T11:05:23,sqlite,balanced,2,1000000,2475,32,100,16,381.8,2921.0,1835475.3,6.483,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1261,1296,1000,,slowdisk
+2026-12-24T11:05:30,sqlite,balanced,3,1000000,2498,32,100,16,387.7,68.9,2035025.9,6.444,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1245,1283,1000,,slowdisk
+2026-12-24T11:05:30,sqlite,balanced,median,1000000,2475,32,100,16,381.8,2921.0,1835475.3,6.483,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1261,1296,1000,,slowdisk
+2026-12-24T11:05:31,leveldb,balanced,1,1000000,5000,32,100,16,16312.2,58.9,4376.4,0.307,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2456,170,1000,,slowdisk
+2026-12-24T11:05:31,leveldb,balanced,2,1000000,5000,32,100,16,14723.6,1654.2,4359.3,0.340,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2515,178,1000,,slowdisk
+2026-12-24T11:05:31,leveldb,balanced,3,1000000,5000,32,100,16,14498.0,1733.3,4402.4,0.345,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,173,1000,,slowdisk
+2026-12-24T11:05:31,leveldb,balanced,median,1000000,5000,32,100,16,14723.6,1654.2,4359.3,0.340,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2515,178,1000,,slowdisk
+2026-12-24T11:05:37,walrusdb,balanced,1,1000000,5000,32,100,16,9353.6,159.8,11751.1,0.535,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2456,96,1000,,slowdisk
+2026-12-24T11:05:38,walrusdb,balanced,2,1000000,5000,32,100,16,8313.7,4687.6,11693.0,0.601,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2515,106,1000,,slowdisk
+2026-12-24T11:05:38,walrusdb,balanced,3,1000000,5000,32,100,16,8392.5,4832.6,12729.1,0.596,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,101,1000,,slowdisk
+2026-12-24T11:05:38,walrusdb,balanced,median,1000000,5000,32,100,16,8392.5,4832.6,12729.1,0.596,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2531,101,1000,,slowdisk
+2026-12-24T11:05:49,walrusdb-nogroup,balanced,1,1000000,2344,32,100,16,465.4,32.5,1155911.5,5.037,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1143,1143,1000,,slowdisk
+2026-12-24T11:05:54,walrusdb-nogroup,balanced,2,1000000,2350,32,100,16,465.7,69.8,1229728.2,5.046,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1172,1175,1000,,slowdisk
+2026-12-24T11:05:59,walrusdb-nogroup,balanced,3,1000000,2296,32,100,16,455.4,4240.5,1173253.0,5.042,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1158,1158,1000,,slowdisk
+2026-12-24T11:05:59,walrusdb-nogroup,balanced,median,1000000,2344,32,100,16,465.4,32.5,1155911.5,5.037,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1143,1143,1000,,slowdisk
+2026-12-24T11:06:06,sqlite,readheavy,1,1000000,27153,4,100,1,5206.6,3.3,4038.9,5.215,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1302,1323,0,,cache
+2026-12-24T11:06:11,sqlite,readheavy,2,1000000,26218,4,100,1,5155.2,3.3,4016.7,5.086,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1307,1327,0,,cache
+2026-12-24T11:06:16,sqlite,readheavy,3,1000000,25254,4,100,1,4952.0,3.4,4135.2,5.100,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1267,1276,0,,cache
+2026-12-24T11:06:16,sqlite,readheavy,median,1000000,26218,4,100,1,5155.2,3.3,4016.7,5.086,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1307,1327,0,,cache
+2026-12-24T11:06:21,leveldb,readheavy,1,1000000,50000,4,100,1,11824.0,2.1,7903.5,4.229,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1105,0,,cache
+2026-12-24T11:06:25,leveldb,readheavy,2,1000000,50000,4,100,1,11299.0,2.3,8031.1,4.425,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1144,0,,cache
+2026-12-24T11:06:30,leveldb,readheavy,3,1000000,50000,4,100,1,11557.2,2.4,7800.5,4.326,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1143,0,,cache
+2026-12-24T11:06:30,leveldb,readheavy,median,1000000,50000,4,100,1,11557.2,2.4,7800.5,4.326,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1143,0,,cache
+2026-12-24T11:06:37,walrusdb,readheavy,1,1000000,50000,4,100,1,19694.8,3.2,4363.0,2.539,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,615,0,,cache
+2026-12-24T11:06:39,walrusdb,readheavy,2,1000000,50000,4,100,1,20077.9,3.3,4016.9,2.490,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,646,0,,cache
+2026-12-24T11:06:42,walrusdb,readheavy,3,1000000,50000,4,100,1,19318.8,3.3,4174.9,2.588,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,652,0,,cache
+2026-12-24T11:06:42,walrusdb,readheavy,median,1000000,50000,4,100,1,19694.8,3.2,4363.0,2.539,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,615,0,,cache
+2026-12-24T11:06:49,walrusdb-lru,readheavy,1,1000000,50000,4,100,1,20314.2,4.2,4314.6,2.461,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,cache
+2026-12-24T11:06:52,walrusdb-lru,readheavy,2,1000000,50000,4,100,1,19548.3,4.4,4146.3,2.558,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,648,0,,cache
+2026-12-24T11:06:55,walrusdb-lru,readheavy,3,1000000,50000,4,100,1,17973.2,4.1,4420.8,2.782,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,652,0,,cache
+2026-12-24T11:06:55,walrusdb-lru,readheavy,median,1000000,50000,4,100,1,19548.3,4.4,4146.3,2.558,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,648,0,,cache
+2026-12-24T11:07:01,sqlite,readheavy,1,1000000,25861,4,100,16,5133.0,4.1,4150.3,5.038,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1252,1272,0,,cache
+2026-12-24T11:07:06,sqlite,readheavy,2,1000000,37638,4,100,16,7350.1,3.7,3365.5,5.121,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1874,1938,0,,cache
+2026-12-24T11:07:10,sqlite,readheavy,3,1000000,50000,4,100,16,14133.1,3.1,1998.6,3.538,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,2536,0,,cache
+2026-12-24T11:07:10,sqlite,readheavy,median,1000000,37638,4,100,16,7350.1,3.7,3365.5,5.121,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1874,1938,0,,cache
+2026-12-24T11:07:15,leveldb,readheavy,1,1000000,50000,4,100,16,12298.5,2.1,7620.6,4.066,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1102,0,,cache
+2026-12-24T11:07:19,leveldb,readheavy,2,1000000,50000,4,100,16,11653.6,2.2,7472.7,4.291,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1176,0,,cache
+2026-12-24T11:07:24,leveldb,readheavy,3,1000000,50000,4,100,16,11129.6,2.4,7890.5,4.493,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1169,0,,cache
+2026-12-24T11:07:24,leveldb,readheavy,median,1000000,50000,4,100,16,11653.6,2.2,7472.7,4.291,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1176,0,,cache
+2026-12-24T11:07:31,walrusdb,readheavy,1,1000000,50000,4,100,16,20543.3,2.7,4148.8,2.434,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,cache
+2026-12-24T11:07:33,walrusdb,readheavy,2,1000000,50000,4,100,16,18973.6,2.7,4332.1,2.635,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,cache
+2026-12-24T11:07:36,walrusdb,readheavy,3,1000000,50000,4,100,16,19164.2,2.8,4246.9,2.609,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,cache
+2026-12-24T11:07:36,walrusdb,readheavy,median,1000000,50000,4,100,16,19164.2,2.8,4246.9,2.609,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,cache
+2026-12-24T11:07:43,walrusdb-lru,readheavy,1,1000000,50000,4,100,16,20344.1,3.6,4153.1,2.458,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,cache
+2026-12-24T11:07:45,walrusdb-lru,readheavy,2,1000000,50000,4,100,16,19495.1,3.6,4007.5,2.565,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,641,0,,cache
+2026-12-24T11:07:48,walrusdb-lru,readheavy,3,1000000,50000,4,100,16,19722.4,3.5,4097.1,2.535,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,cache
+2026-12-24T11:07:48,walrusdb-lru,readheavy,median,1000000,50000,4,100,16,19722.4,3.5,4097.1,2.535,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,cache
+2026-12-24T11:07:55,sqlite,readheavy,1,1000000,25710,4,100,160,4954.8,4.6,4200.9,5.189,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1245,1256,0,,cache
+2026-12-24T11:08:00,sqlite,readheavy,2,1000000,27402,4,100,160,5339.9,3.8,3738.9,5.132,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1357,1369,0,,cache
+2026-12-24T11:08:05,sqlite,readheavy,3,1000000,26088,4,100,160,4986.5,3.9,3961.6,5.232,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1318,1325,0,,cache
+2026-12-24T11:08:05,sqlite,readheavy,median,1000000,26088,4,100,160,4986.5,3.9,3961.6,5.232,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1318,1325,0,,cache
+2026-12-24T11:08:10,leveldb,readheavy,1,1000000,50000,4,100,160,12216.9,2.0,7620.6,4.093,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1112,0,,cache
+2026-12-24T11:08:13,leveldb,readheavy,2,1000000,50000,4,100,160,15490.8,2.1,7032.8,3.228,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1150,0,,cache
+2026-12-24T11:08:16,leveldb,readheavy,3,1000000,50000,4,100,160,19795.3,2.1,4289.4,2.526,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1188,0,,cache
+2026-12-24T11:08:16,leveldb,readheavy,median,1000000,50000,4,100,160,15490.8,2.1,7032.8,3.228,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1150,0,,cache
+2026-12-24T11:08:22,walrusdb,readheavy,1,1000000,50000,4,100,160,21428.8,1.6,4065.5,2.333,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,610,0,,cache
+2026-12-24T11:08:25,walrusdb,readheavy,2,1000000,50000,4,100,160,20034.4,1.7,4089.8,2.496,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,cache
+2026-12-24T11:08:28,walrusdb,readheavy,3,1000000,50000,4,100,160,18983.2,1.7,4411.5,2.634,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,cache
+2026-12-24T11:08:28,walrusdb,readheavy,median,1000000,50000,4,100,160,20034.4,1.7,4089.8,2.496,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,cache
+2026-12-24T11:08:34,walrusdb-lru,readheavy,1,1000000,50000,4,100,160,21336.9,2.4,4060.1,2.343,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,cache
+2026-12-24T11:08:37,walrusdb-lru,readheavy,2,1000000,50000,4,100,160,20411.3,2.3,4000.4,2.450,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,cache
+2026-12-24T11:08:39,walrusdb-lru,readheavy,3,1000000,50000,4,100,160,19163.2,2.3,4308.6,2.609,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,cache
+2026-12-24T11:08:39,walrusdb-lru,readheavy,median,1000000,50000,4,100,160,20411.3,2.3,4000.4,2.450,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,643,0,,cache
+2026-12-24T11:08:45,sqlite,readheavy,1,100000,27798,4,100,16,5310.7,3.3,3912.8,5.234,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1329,1338,0,,size
+2026-12-24T11:08:50,sqlite,readheavy,2,100000,50000,4,100,16,10993.7,2.1,3275.4,4.548,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,2518,0,,size
+2026-12-24T11:08:55,sqlite,readheavy,3,100000,30027,4,100,16,5783.0,2.7,3848.0,5.192,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1518,1528,0,,size
+2026-12-24T11:08:55,sqlite,readheavy,median,100000,30027,4,100,16,5783.0,2.7,3848.0,5.192,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1518,1528,0,,size
+2026-12-24T11:08:59,leveldb,readheavy,1,100000,50000,4,100,16,12706.5,1.7,7323.5,3.935,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1101,0,,size
+2026-12-24T11:09:02,leveldb,readheavy,2,100000,50000,4,100,16,16351.6,1.8,6661.5,3.058,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1183,0,,size
+2026-12-24T11:09:05,leveldb,readheavy,3,100000,50000,4,100,16,18287.6,1.8,4597.7,2.734,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1186,0,,size
+2026-12-24T11:09:05,leveldb,readheavy,median,100000,50000,4,100,16,16351.6,1.8,6661.5,3.058,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1183,0,,size
+2026-12-24T11:09:08,walrusdb,readheavy,1,100000,50000,4,100,16,20505.7,1.3,4262.7,2.438,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,607,0,,size
+2026-12-24T11:09:10,walrusdb,readheavy,2,100000,50000,4,100,16,20229.4,1.9,4060.0,2.472,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,646,0,,size
+2026-12-24T11:09:13,walrusdb,readheavy,3,100000,50000,4,100,16,19716.1,1.2,4168.8,2.536,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,650,0,,size
+2026-12-24T11:09:13,walrusdb,readheavy,median,100000,50000,4,100,16,20229.4,1.9,4060.0,2.472,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,646,0,,size
+2026-12-24T11:09:19,sqlite,readheavy,1,1000000,25907,4,100,16,5136.2,4.1,4031.1,5.044,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1258,1269,0,,size
+2026-12-24T11:09:24,sqlite,readheavy,2,1000000,26600,4,100,16,5245.7,4.1,3917.8,5.071,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1333,1349,0,,size
+2026-12-24T11:09:29,sqlite,readheavy,3,1000000,25311,4,100,16,4974.1,3.7,4186.4,5.089,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1279,1291,0,,size
+2026-12-24T11:09:29,sqlite,readheavy,median,1000000,25907,4,100,16,5136.2,4.1,4031.1,5.044,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1258,1269,0,,size
+2026-12-24T11:09:35,leveldb,readheavy,1,1000000,50000,4,100,16,12182.2,2.1,7526.2,4.104,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1115,0,,size
+2026-12-24T11:09:39,leveldb,readheavy,2,1000000,50000,4,100,16,11038.1,2.3,7985.3,4.530,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1163,0,,size
+2026-12-24T11:09:44,leveldb,readheavy,3,1000000,50000,4,100,16,11375.3,2.4,7863.7,4.395,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1162,0,,size
+2026-12-24T11:09:44,leveldb,readheavy,median,1000000,50000,4,100,16,11375.3,2.4,7863.7,4.395,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1162,0,,size
+2026-12-24T11:09:50,walrusdb,readheavy,1,1000000,50000,4,100,16,20119.5,2.7,4180.6,2.485,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,611,0,,size
+2026-12-24T11:09:53,walrusdb,readheavy,2,1000000,50000,4,100,16,19891.7,2.6,4053.8,2.514,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,642,0,,size
+2026-12-24T11:09:55,walrusdb,readheavy,3,1000000,50000,4,100,16,19113.3,2.7,4274.3,2.616,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,651,0,,size
+2026-12-24T11:09:55,walrusdb,readheavy,median,1000000,50000,4,100,16,19891.7,2.6,4053.8,2.514,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,642,0,,size
+2026-12-24T11:10:17,sqlite,readheavy,1,10000000,25796,4,100,16,5116.5,4.8,4162.4,5.042,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1246,1253,0,,size
+2026-12-24T11:10:22,sqlite,readheavy,2,10000000,25596,4,100,16,5042.1,5.2,4197.0,5.076,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1282,1311,0,,size
+2026-12-24T11:10:27,sqlite,readheavy,3,10000000,25437,4,100,16,5008.3,5.4,4456.4,5.079,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1243,1250,0,,size
+2026-12-24T11:10:27,sqlite,readheavy,median,10000000,25596,4,100,16,5042.1,5.2,4197.0,5.076,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,1282,1311,0,,size
+2026-12-24T11:10:44,leveldb,readheavy,1,10000000,50000,4,100,16,11753.4,4.1,7766.2,4.254,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1127,0,,size
+2026-12-24T11:10:48,leveldb,readheavy,2,10000000,50000,4,100,16,11800.5,2.7,7455.1,4.237,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,1161,0,,size
+2026-12-24T11:10:53,leveldb,readheavy,3,10000000,50000,4,100,16,11093.7,2.8,8033.7,4.507,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,1151,0,,size
+2026-12-24T11:10:53,leveldb,readheavy,median,10000000,50000,4,100,16,11753.4,4.1,7766.2,4.254,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,1127,0,,size
+2026-12-24T11:11:36,walrusdb,readheavy,1,10000000,50000,4,100,16,20939.8,3.4,4097.3,2.388,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2419,609,0,,size
+2026-12-24T11:11:39,walrusdb,readheavy,2,10000000,50000,4,100,16,18950.6,3.3,4204.9,2.638,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2505,642,0,,size
+2026-12-24T11:11:41,walrusdb,readheavy,3,10000000,50000,4,100,16,19806.6,3.4,4049.1,2.524,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,653,0,,size
+2026-12-24T11:11:41,walrusdb,readheavy,median,10000000,50000,4,100,16,19806.6,3.4,4049.1,2.524,0,per-op latency,,7.3.9-1-cachyos,x86_64,yes,2521,653,0,,size
+2026-12-24T11:11:48,sqlite,recovery,1,1000000,60000,4,100,16,721.0,1387.0,1387.0,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:11:54,sqlite,recovery,2,1000000,60000,4,100,16,618.7,1616.2,1616.2,0.002,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:00,sqlite,recovery,3,1000000,60000,4,100,16,2376.1,420.9,420.9,0.000,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:00,sqlite,recovery,median,1000000,60000,4,100,16,721.0,1387.0,1387.0,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:02,leveldb,recovery,1,1000000,60000,4,100,16,88.2,11337.4,11337.4,0.011,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:04,leveldb,recovery,2,1000000,60000,4,100,16,82.0,12201.8,12201.8,0.012,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:07,leveldb,recovery,3,1000000,60000,4,100,16,48.5,20601.6,20601.6,0.021,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:07,leveldb,recovery,median,1000000,60000,4,100,16,82.0,12201.8,12201.8,0.012,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:12:14,walrusdb,recovery,1,1000000,60000,4,100,16,5.1,196347.6,196347.6,0.196,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:21,walrusdb,recovery,2,1000000,60000,4,100,16,4.5,219927.9,219927.9,0.220,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:28,walrusdb,recovery,3,1000000,60000,4,100,16,4.9,202337.9,202337.9,0.202,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:28,walrusdb,recovery,median,1000000,60000,4,100,16,4.9,202337.9,202337.9,0.202,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:33,walrusdb-nockpt,recovery,1,1000000,60000,4,100,16,5.2,193525.5,193525.5,0.194,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:38,walrusdb-nockpt,recovery,2,1000000,60000,4,100,16,4.6,218380.6,218380.6,0.218,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:43,walrusdb-nockpt,recovery,3,1000000,60000,4,100,16,4.6,216329.0,216329.0,0.216,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:12:43,walrusdb-nockpt,recovery,median,1000000,60000,4,100,16,4.6,216329.0,216329.0,0.216,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,14.5,recovery
+2026-12-24T11:13:02,sqlite,recovery,1,1000000,250000,4,100,16,671.7,1488.8,1488.8,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:13:21,sqlite,recovery,2,1000000,250000,4,100,16,761.1,1313.9,1313.9,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:13:41,sqlite,recovery,3,1000000,250000,4,100,16,2019.8,495.1,495.1,0.000,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:13:41,sqlite,recovery,median,1000000,250000,4,100,16,761.1,1313.9,1313.9,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:13:52,leveldb,recovery,1,1000000,250000,4,100,16,32.8,30481.8,30481.8,0.030,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:14:03,leveldb,recovery,2,1000000,250000,4,100,16,28.0,35669.3,35669.3,0.036,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:14:13,leveldb,recovery,3,1000000,250000,4,100,16,43.1,23216.3,23216.3,0.023,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:14:13,leveldb,recovery,median,1000000,250000,4,100,16,32.8,30481.8,30481.8,0.030,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:14:29,walrusdb,recovery,1,1000000,250000,4,100,16,4.1,245456.4,245456.4,0.245,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,12.3,recovery
+2026-12-24T11:14:42,walrusdb,recovery,2,1000000,250000,4,100,16,4.9,205782.7,205782.7,0.206,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,12.3,recovery
+2026-12-24T11:14:58,walrusdb,recovery,3,1000000,250000,4,100,16,4.5,221957.9,221957.9,0.222,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,12.3,recovery
+2026-12-24T11:14:58,walrusdb,recovery,median,1000000,250000,4,100,16,4.5,221957.9,221957.9,0.222,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,12.3,recovery
+2026-12-24T11:15:12,walrusdb-nockpt,recovery,1,1000000,250000,4,100,16,2.7,372960.5,372960.5,0.373,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,60.3,recovery
+2026-12-24T11:15:26,walrusdb-nockpt,recovery,2,1000000,250000,4,100,16,2.5,398899.7,398899.7,0.399,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,60.3,recovery
+2026-12-24T11:15:40,walrusdb-nockpt,recovery,3,1000000,250000,4,100,16,2.7,372329.1,372329.1,0.372,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,60.3,recovery
+2026-12-24T11:15:40,walrusdb-nockpt,recovery,median,1000000,250000,4,100,16,2.7,372960.5,372960.5,0.373,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,60.3,recovery
+2026-12-24T11:16:52,sqlite,recovery,1,1000000,1000000,4,100,16,759.6,1316.4,1316.4,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:18:06,sqlite,recovery,2,1000000,1000000,4,100,16,769.9,1298.9,1298.9,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:19:19,sqlite,recovery,3,1000000,1000000,4,100,16,2032.7,492.0,492.0,0.000,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:19:20,sqlite,recovery,median,1000000,1000000,4,100,16,769.9,1298.9,1298.9,0.001,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:20:00,leveldb,recovery,1,1000000,1000000,4,100,16,46.2,21660.3,21660.3,0.022,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:20:42,leveldb,recovery,2,1000000,1000000,4,100,16,48.1,20779.2,20779.2,0.021,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:21:24,leveldb,recovery,3,1000000,1000000,4,100,16,49.3,20291.0,20291.0,0.020,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:21:24,leveldb,recovery,median,1000000,1000000,4,100,16,48.1,20779.2,20779.2,0.021,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,,recovery
+2026-12-24T11:22:16,walrusdb,recovery,1,1000000,1000000,4,100,16,11.7,85459.5,85459.5,0.085,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,1.2,recovery
+2026-12-24T11:23:05,walrusdb,recovery,2,1000000,1000000,4,100,16,11.9,84113.5,84113.5,0.084,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,1.2,recovery
+2026-12-24T11:23:56,walrusdb,recovery,3,1000000,1000000,4,100,16,11.4,88104.2,88104.2,0.088,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,1.2,recovery
+2026-12-24T11:23:57,walrusdb,recovery,median,1000000,1000000,4,100,16,11.7,85459.5,85459.5,0.085,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,1.2,recovery
+2026-12-24T11:24:43,walrusdb-nockpt,recovery,1,1000000,1000000,4,100,16,1.0,1029450.6,1029450.6,1.029,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,241.2,recovery
+2026-12-24T11:25:26,walrusdb-nockpt,recovery,2,1000000,1000000,4,100,16,0.9,1136164.2,1136164.2,1.136,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,241.2,recovery
+2026-12-24T11:26:06,walrusdb-nockpt,recovery,3,1000000,1000000,4,100,16,0.9,1064007.4,1064007.4,1.064,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,241.2,recovery
+2026-12-24T11:26:06,walrusdb-nockpt,recovery,median,1000000,1000000,4,100,16,0.9,1064007.4,1064007.4,1.064,0,time to open after a crash,last-commit-there,7.3.9-1-cachyos,x86_64,yes,,,0,241.2,recovery

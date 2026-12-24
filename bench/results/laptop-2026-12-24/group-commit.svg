@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 372" width="880" height="372" role="img" aria-label="What group commit does. walrusdb, balanced workload: half reads, half durable writes" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">What group commit does</text>
+<text x="24.0" y="55.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">walrusdb, balanced workload: half reads, half durable writes</text>
+<rect x="24" y="73" width="10" height="10" rx="3" fill="#257de0"/>
+<text x="40.0" y="82.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">group commit on</text>
+<rect x="170.0" y="73" width="10" height="10" rx="3" fill="#8a8a8a"/>
+<text x="186.0" y="82.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">off</text>
+<text x="24.0" y="118.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">This disk</text>
+<text x="24.0" y="136.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">operations per second</text>
+<path d="M64.0 318.0L264.0 318.0" stroke="#c2c2c2"/>
+<text x="57.0" y="322.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<path d="M64.0 277.0L264.0 277.0" stroke="#e7e7e7"/>
+<text x="57.0" y="281.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">5K</text>
+<path d="M64.0 236.0L264.0 236.0" stroke="#e7e7e7"/>
+<text x="57.0" y="240.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">10K</text>
+<path d="M64.0 195.0L264.0 195.0" stroke="#e7e7e7"/>
+<text x="57.0" y="199.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">15K</text>
+<path d="M64.0 154.0L264.0 154.0" stroke="#e7e7e7"/>
+<text x="57.0" y="158.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">20K</text>
+<text x="74.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">1</text>
+<text x="110.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">2</text>
+<text x="146.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">4</text>
+<text x="182.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">8</text>
+<text x="218.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">16</text>
+<text x="254.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">32</text>
+<text x="164.0" y="354.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">threads</text>
+<path d="M74.0 313.6L110.0 313.3L146.0 312.5L182.0 312.8L218.0 312.7L254.0 312.5" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="74.0" cy="313.6" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="110.0" cy="313.3" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="146.0" cy="312.5" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="182.0" cy="312.8" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="218.0" cy="312.7" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="254.0" cy="312.5" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<path d="M74.0 313.7L110.0 309.3L146.0 301.5L182.0 286.5L218.0 262.2L254.0 217.1" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="74.0" cy="313.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="110.0" cy="309.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="146.0" cy="301.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="182.0" cy="286.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="218.0" cy="262.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="254.0" cy="217.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="263.0" y="221.1" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">12.3K</text>
+<text x="263.0" y="316.5" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">672</text>
+<text x="310.0" y="118.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Slower disk</text>
+<text x="310.0" y="136.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">the same, 1 ms more per sync</text>
+<path d="M350.0 318.0L550.0 318.0" stroke="#c2c2c2"/>
+<text x="343.0" y="322.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<path d="M350.0 277.0L550.0 277.0" stroke="#e7e7e7"/>
+<text x="343.0" y="281.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">2.5K</text>
+<path d="M350.0 236.0L550.0 236.0" stroke="#e7e7e7"/>
+<text x="343.0" y="240.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">5K</text>
+<path d="M350.0 195.0L550.0 195.0" stroke="#e7e7e7"/>
+<text x="343.0" y="199.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">7.5K</text>
+<path d="M350.0 154.0L550.0 154.0" stroke="#e7e7e7"/>
+<text x="343.0" y="158.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">10K</text>
+<text x="360.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">1</text>
+<text x="396.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">2</text>
+<text x="432.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">4</text>
+<text x="468.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">8</text>
+<text x="504.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">16</text>
+<text x="540.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">32</text>
+<text x="450.0" y="354.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">threads</text>
+<path d="M360.0 311.5L396.0 311.3L432.0 311.1L468.0 310.6L504.0 310.8L540.0 310.4" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="360.0" cy="311.5" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="396.0" cy="311.3" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="432.0" cy="311.1" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="468.0" cy="310.6" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="504.0" cy="310.8" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="540.0" cy="310.4" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<path d="M360.0 311.5L396.0 305.1L432.0 293.3L468.0 273.8L504.0 208.9L540.0 180.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="360.0" cy="311.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="396.0" cy="305.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="432.0" cy="293.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="468.0" cy="273.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="504.0" cy="208.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="540.0" cy="180.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="549.0" y="184.4" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">8.4K</text>
+<text x="549.0" y="314.4" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">465</text>
+<text x="596.0" y="118.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">Commits per sync</text>
+<text x="596.0" y="136.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">on the slower disk</text>
+<path d="M636.0 318.0L836.0 318.0" stroke="#c2c2c2"/>
+<text x="629.0" y="322.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<path d="M636.0 277.0L836.0 277.0" stroke="#e7e7e7"/>
+<text x="629.0" y="281.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<path d="M636.0 236.0L836.0 236.0" stroke="#e7e7e7"/>
+<text x="629.0" y="240.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">20</text>
+<path d="M636.0 195.0L836.0 195.0" stroke="#e7e7e7"/>
+<text x="629.0" y="199.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">30</text>
+<path d="M636.0 154.0L836.0 154.0" stroke="#e7e7e7"/>
+<text x="629.0" y="158.0" font-size="12.5" fill="#666666" text-anchor="end" font-weight="400">40</text>
+<text x="646.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">1</text>
+<text x="682.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">2</text>
+<text x="718.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">4</text>
+<text x="754.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">8</text>
+<text x="790.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">16</text>
+<text x="826.0" y="336.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">32</text>
+<text x="736.0" y="354.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">threads</text>
+<path d="M646.0 313.9L682.0 313.9L718.0 313.9L754.0 313.9L790.0 313.9L826.0 313.9" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="646.0" cy="313.9" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="682.0" cy="313.9" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.0" cy="313.9" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="754.0" cy="313.9" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="790.0" cy="313.9" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="826.0" cy="313.9" r="4" fill="#8a8a8a" stroke="#ffffff" stroke-width="2"/>
+<path d="M646.0 313.9L682.0 309.8L718.0 302.3L754.0 287.9L790.0 260.3L826.0 215.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="646.0" cy="313.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="682.0" cy="309.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.0" cy="302.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="754.0" cy="287.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="790.0" cy="260.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="826.0" cy="215.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="835.0" y="219.3" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">25</text>
+<text x="835.0" y="317.9" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">1</text>
+</svg>
