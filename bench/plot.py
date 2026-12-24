@@ -10,6 +10,7 @@ run_bench.sh calls the first form. In README.md everything between the two
 import csv
 import os
 import re
+import statistics
 import sys
 from html import escape
 
@@ -63,8 +64,32 @@ def nice_step(top, count=4):
 
 class Results:
     def __init__(self, path):
+        """The median run of every test. Runs with errors do not count."""
+        tests = {}
         with open(path, newline="") as f:
-            self.rows = [r for r in csv.DictReader(f) if r["run"] == "median"]
+            for r in csv.DictReader(f):
+                if r["run"] == "median" or r["errors"] != "0" or r["check"].isupper():
+                    continue
+                updates = r["ops"] if r["workload"] == "recovery" else ""
+                key = [r[k] for k in ("experiment", "engine", "workload", "threads", "keys", "cache_mb")]
+                tests.setdefault((*key, updates), []).append(r)
+        self.rows = [sorted(runs, key=ops)[len(runs) // 2] for runs in tests.values()]
+        self.mark_odd()
+
+    def mark_odd(self):
+        """Mark the results for which the disk was not as fast as usual.
+
+        Every sync is timed. If the syncs of an engine took less than half or more than
+        twice as long as they usually do for it, its result says more about the disk.
+        """
+        timed = [r for r in self.rows if r.get("sync_us")]
+        for r in timed:
+            r["sync_ms"] = (float(r["sync_us"]) - int(r["sync_delay_us"])) / 1000
+        for test in {(r["engine"], r["sync_delay_us"]) for r in timed}:
+            mine = [r for r in timed if (r["engine"], r["sync_delay_us"]) == test]
+            usual = statistics.median(r["sync_ms"] for r in mine)
+            for r in mine:
+                r["odd"] = not usual / 2 <= r["sync_ms"] <= usual * 2
 
     def has(self, experiment):
         return any(r["experiment"] == experiment for r in self.rows)
@@ -282,14 +307,16 @@ def cell(row, best=0.0):
     if not row:
         return "-"
     text = compact(ops(row))
-    if best and ops(row) >= 0.95 * best:
+    if best and ops(row) >= 0.95 * best and not row.get("odd"):
         text = f"**{text}**"
+    if row.get("odd"):
+        text += "†"
     return f"{text}, {latency(float(row['p99_us']))}"
 
 
 def compare(rows):
     """One cell per row, in bold the fastest and any within 5% of it."""
-    best = max((ops(r) for r in rows if r), default=0)
+    best = max((ops(r) for r in rows if r and not r.get("odd")), default=0)
     return [cell(r, best) for r in rows]
 
 
@@ -343,6 +370,14 @@ CELLS = "Operations per second, then 99th percentile latency."
 BOLD = CELLS + " The fastest is in bold, with any within 5% of it."
 
 
+ODD = ("† During this test the disk was more than twice as fast or as slow as usual, so the number says more about "
+       "the disk than about the engine. It is not compared with the others.")
+
+
+def with_note(text):
+    return f"{text}\n\n{ODD}" if "†" in text else text
+
+
 def sections(res):
     """(chart file, function, title, table text, in the README?)"""
     s = []
@@ -365,7 +400,7 @@ def sections(res):
                   + table_steps(res, "size", "keys", "Keys", []), False))
     if res.has("recovery"):
         s.append(("recovery.svg", chart_recovery, "Recovery", table_recovery(res), True))
-    return s
+    return [(name, chart, title, with_note(text), in_readme) for name, chart, title, text, in_readme in s]
 
 
 def main():
@@ -389,7 +424,11 @@ def main():
 
     if "--readme" in sys.argv:
         where = os.path.relpath(os.path.abspath(out), root)
-        block = "\n\n".join(f"### {title}\n\n![{title}]({where}/{name})\n\n{text}"
+        facts = dict(line.split(":", 1) for line in machine.splitlines() if ":" in line)
+        block = (f"Measured on: {facts['cpu'].strip()}, {facts['cores'].strip()} cores, {facts['memory'].strip()} of "
+                 f"memory, {facts['filesystem'].split()[0]}. [All results]({where}/results.md) also cover 1 to 32 "
+                 "threads, cache sizes, and 100 thousand to 10 million keys.\n\n")
+        block += "\n\n".join(f"### {title}\n\n![{title}]({where}/{name})\n\n{text}"
                             for name, _, title, text, in_readme in found if in_readme)
         readme = f"{root}/README.md"
         old = open(readme).read()

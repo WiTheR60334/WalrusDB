@@ -2,7 +2,8 @@
 
 Each `bench/run_bench.sh` run writes a folder `<label>-<date>/`:
 
-- `results.csv`: one row per timed run plus a `median` row for each combination.
+- `results.csv`: one row per timed run. `plot.py` takes the median. Older files also have
+  a `median` row for each combination.
 - `machine.txt`: CPU, kernel, filesystem, library versions and the settings used.
 - `results.md` and the charts, which `bench/plot.py` makes from the other two.
 
@@ -22,6 +23,7 @@ Runs from before stage 8 are two files each, `<label>-<date>.csv` and `.machine.
 | `sync_delay_us` | how much longer every sync was made to take |
 | `log_mb` | for `recovery`, how much log walrusdb read when it opened |
 | `experiment` | the part of `run_bench.sh` that the row belongs to |
+| `sync_us` | how long one of the `syncs` took on average, with the delay. Not in files from before 24 December 2026 |
 
 ## What is here now
 
@@ -44,9 +46,15 @@ operations per run and 1, 4 and 16 threads. The VM's disk syncs in about 50 µs,
 makes sharing a sync worth less than on a laptop.
 
 `cloud-vm-2026-12-23/` is the full suite of stage 8, and where the numbers in the main
-README come from. Its recovery part ran a few minutes after the rest, because the first
+README first came from. Its recovery part ran a few minutes after the rest, because the first
 attempt hung on a bug in walrus-bench: it forked a process that already had LevelDB's
 background thread. `run_bench.sh` now does everything in one go.
+
+`laptop-2026-12-23/` stopped at its second test, because of a bug in walrus-bench.
+`laptop-2026-12-24/` is the first full run on a laptop. A few of its results are unfair,
+because the disk was faster for a moment: read-heavy with 32 threads, SQLite in the
+read-heavy row of the first table, and LevelDB with 32 threads on the slower disk. Later
+runs alternate the engines to avoid that.
 
 To run it yourself:
 

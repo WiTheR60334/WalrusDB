@@ -480,13 +480,20 @@ a crash. One knob varies at a time: data size, cache size, threads, group commit
 checkpoints. Reported are the median of three runs with p50/p99, ops/s, machine and
 disk.
 
+Every timed run lasts 5 seconds, and the engines take turns: one run of each, then the
+next run of each, with another engine first. The first laptop results showed why. For a
+few seconds at a time its disk synced four times faster than usual, and whichever engine
+was running looked better than it is. A fixed number of operations made that worse,
+because with 32 threads all three runs of an engine fit into one such moment.
+
 `bench/run_bench.sh` runs all of it and `bench/plot.py` turns the CSV into charts,
 tables and the results section of the README, so none of those is typed by hand.
 
 `bench/syncs.c` stands in for `fsync` and `fdatasync` in the whole benchmark program,
-so it sees the syncs of all three engines alike. It counts them, and it can make each
-take longer (`--sync-delay-us`), because the disk of a cloud VM may answer in 50 µs
-where a laptop SSD needs 1 ms.
+so it sees the syncs of all three engines alike. It counts and times them, which lets
+`plot.py` mark results for which the disk was unusual. It can also make each take longer
+(`--sync-delay-us`), because the disk of a cloud VM may answer in 50 µs where a laptop
+SSD needs milliseconds.
 
 ## Crash testing
 

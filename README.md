@@ -22,14 +22,15 @@ process had in memory. The engine syncs everything a commit depends on, but a
 ## Results
 
 Against SQLite and LevelDB, with every engine making the same promise: a write is on
-disk when the call returns. Measured on a 4-core cloud VM with 1 million keys, 100-byte
-values and a 16 MB cache. [All results](bench/results/cloud-vm-2026-12-23/results.md)
-also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
+disk when the call returns. The data is 1 million keys with 100-byte values, and the
+cache is 16 MB.
 
 One command measures all of it again: `bench/run_bench.sh`. The tables and charts below
 come straight from its output.
 
 <!-- results: written by bench/plot.py --readme, do not edit by hand -->
+
+Measured on: 13th Gen Intel(R) Core(TM) i7-13700HX, 24 cores, 15.3 GiB of memory, btrfs. [All results](bench/results/laptop-2026-12-24/results.md) also cover 1 to 32 threads, cache sizes, and 100 thousand to 10 million keys.
 
 ### Throughput by workload
 
@@ -75,30 +76,34 @@ Operations per second, then 99th percentile latency. On the slower disk every sy
 
 ### What the numbers say
 
-**Where walrusdb does well.** With 1 to 4 threads it is the fastest at transfers, and at
-least level with LevelDB when half of the operations are durable writes. The slower the
-disk, the more group commit matters: threads that commit at the same time share one
-sync instead of queueing for their own.
+A sync takes about 4 ms on this laptop, so what counts is how many commits an engine gets
+into each one.
+
+**Where walrusdb does well.** From 2 to 16 threads it is the fastest at the read-heavy,
+balanced and transfer workloads. That is group commit: threads that commit at the same
+time share one sync, and a sync covers almost as many commits as there are threads. With
+one thread there is nothing to share, and all three engines are level.
 
 **Where it loses, and why.**
 
-- **Bulk loads.** LevelDB is 4 to 9 times faster. It appends new data to files and sorts
+- **Bulk loads.** LevelDB is many times faster. It appends new data to files and sorts
   them later, while a B+tree changes pages in place, and walrusdb also logs the old
   bytes of each change so that it can undo it. SQLite beats it on sorted keys too.
-- **Reads that miss the cache.** LevelDB is ahead in the read-heavy and scan workloads
-  with a 16 MB cache. With 160 MB the two are level.
-- **Many threads.** LevelDB keeps gaining up to 32 threads. In walrusdb, writers share
-  one lock on the tree, and a transaction keeps its pages locked until it commits, so
-  transfers get slower beyond 16 threads.
+- **Very fast disks.** On a cloud VM whose disk syncs in about 50 µs, LevelDB is ahead in
+  the read-heavy and scan workloads, and with many threads
+  ([results](bench/results/cloud-vm-2026-12-23/results.md)). There, sharing syncs gains
+  less. What shows instead is that writers share one lock on the tree, and that a
+  transaction keeps its pages locked until it commits.
 - **Opening after a crash.** SQLite and LevelDB are ready sooner. Checkpoints keep
-  walrusdb at 0.2 seconds or less here, however long it ran before. How much log is left
-  to read depends on how soon after a checkpoint the crash comes.
+  walrusdb at about 0.2 seconds, however long it ran before. How much log is left to read
+  depends on how soon after a checkpoint the crash comes.
 
-**How far to trust them.** The same read-heavy setup appears in four parts of the suite,
-and its results differ by up to 30%, so small gaps mean little. This VM's disk syncs in
-about 50 µs. Laptop SSDs often need closer to a millisecond, which is what the "slower
-disk" runs imitate. All data fits in the memory of the machine, so none of this shows
-reads from a slow disk. SQLite gets a cache per connection, so it has more in total.
+**How far to trust them.** The disk is not equally fast all the time. On this laptop a sync
+sometimes takes under 1 ms instead of 4 for a few seconds, whichever engine is running. So
+the engines take turns, the median of three runs counts, and a result measured while the
+disk was unusual is marked. Small gaps still mean little. All data fits in the memory of the
+machine, so none of this shows reads from a slow disk. SQLite gets a cache per connection,
+so it has more in total.
 
 ## Build
 
@@ -224,9 +229,8 @@ LABEL=laptop bench/run_bench.sh           # everything: numbers, tables and char
 QUICK=1 LABEL=laptop bench/run_bench.sh   # the same with little data, in about 2 minutes
 ```
 
-The full suite takes about 25 minutes on a fast disk and can take over an hour on a
-slow one. It writes a folder to `bench/results/`. Every result is the median of three
-runs, and a run stops after 5 seconds if the disk is too slow to finish it sooner. Set
+The full suite takes 75 to 90 minutes and writes a new folder to `bench/results/`. Every
+result is the median of three runs of 5 seconds, and the engines take turns. Set
 `DIR` to a folder on the disk you want to measure, because the time a sync takes decides
 how fast durable writes are.
 `--sync-delay-us 1000` makes every sync of every engine take 1 ms longer, to see how
