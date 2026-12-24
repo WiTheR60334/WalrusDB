@@ -81,14 +81,16 @@ into each one.
 
 **Where walrusdb does well.** With 2 to 32 threads it is the fastest at the read-heavy,
 balanced and transfer workloads. That is group commit: threads that commit at the same
-time share one sync, and a sync covers almost as many commits as there are threads. With
-one thread there is nothing to share, and all three engines are level.
+time share one sync. With up to 16 threads, a sync covers almost as many commits as there
+are threads. With one thread there is nothing to share, and all three engines are about
+level.
 
 **Where it loses, and why.**
 
-- **Bulk loads.** LevelDB is 4 times faster with sorted keys and 12 times with random ones. It appends new data to files and sorts
-  them later, while a B+tree changes pages in place, and walrusdb also logs the old
-  bytes of each change so that it can undo it. SQLite beats it on sorted keys too.
+- **Bulk loads.** LevelDB is 4 times faster with sorted keys and 12 times with random
+  ones. It appends new data to files and sorts them later, while a B+tree changes pages in
+  place, and walrusdb also logs the old bytes of each change so that it can undo it.
+  SQLite beats it on sorted keys too.
 - **Very fast disks.** On a cloud VM whose disk syncs in about 0.1 ms, LevelDB is ahead
   with scans and with many threads
   ([results](bench/results/cloud-vm-2026-12-24/results.md)). There, sharing syncs gains
